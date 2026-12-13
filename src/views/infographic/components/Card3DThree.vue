@@ -1,19 +1,18 @@
 <template>
-  <!-- Three.js 真 3D 卡片：虚线底座贴合 XY 平面，透明 3D 画布沿底边铰链反向立起并突破 2D 框上边界 -->
+  <!-- Three.js 真 3D 卡片：虚线底座贴合 XY 平面，透明 Three.js 画布绕中心抵消压扁并与画板真实俯视角同步 -->
   <div
     class="pop-stage preserve-3d relative h-full w-full cursor-default"
     data-card-type="stand"
     data-card-kind="3d"
   >
-    <!-- 贴合画板 XY 平面的虚线底座（不裁剪，允许 3D 物体向上冲出边界） -->
     <div
       class="model-box preserve-3d relative h-full w-full rounded-[18px] bg-[#f8fafc]/45"
       style="border: var(--bw-thin) dashed rgba(148, 163, 184, 0.55); transform: translateZ(2px)"
     >
-      <!-- 沿底边铰链垂直立起的透明 Three.js 立体层：突破 XY 平面与卡片上边框 -->
+      <!-- 绕中心反向旋转以抵消画板压扁，同时适度向上留出立体出框空间而不遮挡标题 -->
       <div
-        class="pointer-events-none absolute bottom-0 left-[-12%] h-[152%] w-[124%]"
-        style="transform-origin: 50% 100%; transform: translateZ(6px) rotateX(var(--stand-angle))"
+        class="pointer-events-none absolute -top-[14%] left-0 h-[114%] w-full"
+        style="transform-origin: 50% 56%; transform: translateZ(6px) rotateX(var(--stand-angle))"
       >
         <canvas ref="canvasRef" class="h-full w-full" />
       </div>
