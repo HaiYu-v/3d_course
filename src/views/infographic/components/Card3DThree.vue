@@ -39,10 +39,10 @@
         </div>
       </div>
 
-      <!-- 透明 Three.js 立体画布 -->
+      <!-- 四周留出透明画布余量（left:-20% w:140% bottom:-8% h:125%），确保 z>0 立体物体在任意缩放与偏心透视下绝不被 canvas 边缘裁切 -->
       <div
-        class="pointer-events-none absolute bottom-0 left-0 h-[112%] w-full"
-        style="transform-origin: 50% 100%; transform: translateZ(4px) rotateX(var(--stand-angle))"
+        class="pointer-events-none absolute -bottom-[8%] -left-[20%] h-[125%] w-[140%]"
+        style="transform-origin: 50% 93.6%; transform: translateZ(4px) rotateX(var(--stand-angle))"
       >
         <canvas ref="canvasRef" class="h-full w-full" />
       </div>

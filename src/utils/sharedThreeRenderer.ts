@@ -32,11 +32,9 @@ let sharedRenderer: THREE.WebGLRenderer | null = null
 let rafId = 0
 let lastTick = 0
 
-/** 与 CSS .viewport-3d 的 perspective: 1450px 保持一致（1 Three.js unit = 125 CSS px，保证模型稳收在卡片框内） */
+/** 与 CSS .viewport-3d 的 perspective: 1450px 保持一致；单位比例按卡片宽度自适应（卡片宽 = 5.4 units） */
 const CSS_PERSPECTIVE_PX = 1450
-const PX_PER_UNIT = 125
-const CAM_DIST_UNITS = CSS_PERSPECTIVE_PX / PX_PER_UNIT // 11.6 units
-const CANVAS_HEIGHT_RATIO = 1.12
+const CARD_WIDTH_UNITS = 5.4
 
 function getRenderer(): THREE.WebGLRenderer {
   if (!sharedRenderer) {
@@ -115,22 +113,24 @@ function renderOneEntry(entry: ActiveThreeEntry, dt: number) {
     const tiltDeg = entry.getTiltX ? entry.getTiltX() : 28
     const tiltRad = (tiltDeg * Math.PI) / 180
     const anchorRect = entry.anchorEl ? entry.anchorEl.getBoundingClientRect() : canvasRect
+    const anchorCssW = entry.anchorEl?.clientWidth || cssW / 1.4
+    const pxPerUnit = Math.max(40, anchorCssW / CARD_WIDTH_UNITS)
     const localPersp = CSS_PERSPECTIVE_PX
-    const camDist = localPersp / PX_PER_UNIT
+    const camDist = localPersp / pxPerUnit
 
     // CSS XYZ 坐标轴的真实屏幕原点（虚线底座正中心）
     const originScreenX = anchorRect.left + anchorRect.width * 0.5
     const originScreenY = anchorRect.top + anchorRect.height * 0.5
 
-    // 原点在 canvas 内的精确比例位置（避免任何 cos(tilt) 近似误差）
+    // 原点在 canvas 内的精确比例位置
     const originRatioX = canvasRect.width > 0 ? (originScreenX - canvasRect.left) / canvasRect.width : 0.5
     const originRatioY = canvasRect.height > 0 ? (originScreenY - canvasRect.top) / canvasRect.height : 0.5
 
     // 相对工作台视口正中心的局部像素偏移
     const localDx = (originScreenX - window.innerWidth / 2) / scale
     const localDy = (originScreenY - window.innerHeight / 2) / scale
-    const vx = -localDx / PX_PER_UNIT
-    const vy = localDy / PX_PER_UNIT
+    const vx = -localDx / pxPerUnit
+    const vy = localDy / pxPerUnit
 
     const fovRad = 2 * Math.atan(cssH / (2 * localPersp))
     entry.camera.fov = (fovRad * 180) / Math.PI
@@ -214,7 +214,7 @@ export function registerThreeCard(reg: ThreeCardRegistration): () => void {
 
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(16, 16 / 9, 0.1, 100)
-  camera.position.set(0, -CAM_DIST_UNITS * Math.sin(0.49), CAM_DIST_UNITS * Math.cos(0.49))
+  camera.position.set(0, -14.5 * Math.sin(0.49), 14.5 * Math.cos(0.49))
   camera.up.set(0, Math.cos(0.49), Math.sin(0.49))
   camera.lookAt(0, 0, 0)
 
