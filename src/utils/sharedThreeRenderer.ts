@@ -34,6 +34,8 @@ let lastAnimTick = 0
 let lastLiveTiltX = 28
 let lastLiveTiltY = 0
 let lastLiveScale = 1
+/** 导演时间轴中已显式编排了「卡片动效」的卡片时间表；凡在此表内的卡片严格按编排定帧，不再自由自增播放 */
+let controlledCardTimes: Record<string, number> = {}
 
 /** 与 CSS .viewport-3d 的 perspective: 1450px 保持一致；单位比例按卡片宽度自适应（卡片宽 = 5.4 units） */
 const CSS_PERSPECTIVE_PX = 1450
@@ -224,8 +226,18 @@ export function renderAllThreeCardsFrame(
 
   for (const entry of entries.values()) {
     if (!isNearViewport(entry.canvas)) continue
+    const isControlled = Boolean(
+      entry.cellId && Object.prototype.hasOwnProperty.call(controlledCardTimes, entry.cellId),
+    )
     const sig = buildTransformSignature(entry, liveTiltX, liveTiltY, liveScale)
-    if (sig !== entry.lastTransformSig || needAnimTick) {
+    if (isControlled) {
+      const targetSec = Math.max(0, controlledCardTimes[entry.cellId]!)
+      if (sig !== entry.lastTransformSig || Math.abs(entry.elapsed - targetSec) > 0.0005) {
+        entry.elapsed = targetSec
+        entry.lastTransformSig = sig
+        renderOneEntry(entry, -1, liveTiltX, liveTiltY, liveScale)
+      }
+    } else if (sig !== entry.lastTransformSig || needAnimTick) {
       entry.lastTransformSig = sig
       renderOneEntry(entry, needAnimTick ? dtSec : 0, liveTiltX, liveTiltY, liveScale)
     }
@@ -243,14 +255,15 @@ export function seekAllThreeCardsFrame(
   lastLiveTiltX = liveTiltX
   lastLiveTiltY = liveTiltY
   lastLiveScale = liveScale
+  controlledCardTimes = cardTimes ? { ...cardTimes } : {}
   if (entries.size === 0) return
 
   for (const entry of entries.values()) {
     if (!isNearViewport(entry.canvas)) continue
-    const overrideSec =
-      cardTimes && entry.cellId && typeof cardTimes[entry.cellId] === 'number'
-        ? cardTimes[entry.cellId]
-        : timeSec
+    const hasOverride = Boolean(
+      cardTimes && entry.cellId && typeof cardTimes[entry.cellId] === 'number',
+    )
+    const overrideSec = hasOverride ? cardTimes![entry.cellId]! : timeSec
     entry.elapsed = Math.max(0, overrideSec)
     entry.lastTransformSig = buildTransformSignature(entry, liveTiltX, liveTiltY, liveScale)
     renderOneEntry(entry, -1, liveTiltX, liveTiltY, liveScale)

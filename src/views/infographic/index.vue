@@ -1047,16 +1047,19 @@ function applyDirectorFrame(state: DirectorFrameState) {
     })
   }
 
-  // 通知所有 Motion Canvas 网页卡 iframe 同步定帧（优先使用该卡独立 cardTimes）
+  // 通知所有 Motion Canvas 网页卡 iframe：已编排的严格按编排定帧，未编排且非播放/导出态则恢复自由循环
   document.querySelectorAll<HTMLIFrameElement>('iframe').forEach((frame) => {
     try {
       const cellEl = frame.closest('[data-cell-id]') as HTMLElement | null
       const cid = cellEl?.dataset.cellId || ''
-      const cardTimeSec =
-        cid && state.cardTimes && typeof state.cardTimes[cid] === 'number'
-          ? state.cardTimes[cid]
-          : timeSec
-      frame.contentWindow?.postMessage({ type: 'cf:mc-seek', timeSec: cardTimeSec }, '*')
+      const hasOverride = Boolean(cid && state.cardTimes && typeof state.cardTimes[cid] === 'number')
+      if (hasOverride) {
+        frame.contentWindow?.postMessage({ type: 'cf:mc-seek', timeSec: state.cardTimes![cid] }, '*')
+      } else if (directorDeterministic) {
+        frame.contentWindow?.postMessage({ type: 'cf:mc-seek', timeSec }, '*')
+      } else {
+        frame.contentWindow?.postMessage({ type: 'cf:mc-resume' }, '*')
+      }
     } catch {
       /* ignore cross-origin */
     }
