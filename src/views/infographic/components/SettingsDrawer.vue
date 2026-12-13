@@ -112,7 +112,7 @@
 
       <!-- 快捷键说明小字 -->
       <p class="mb-0 mt-1 text-center text-[10px] leading-relaxed text-ink-muted/80">
-        拖拽画布 / 方向键 移动 · Ctrl 或 左键+滚轮 缩放 · R 归位 · ESC 退出 2D
+        拖拽 / 方向键 移动 · 滚轮 调倾角 · Ctrl/左键+滚轮 缩放 · R 归位 · ESC 退出 2D
       </p>
     </div>
   </aside>

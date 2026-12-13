@@ -600,9 +600,17 @@ function handleWindowBlur() {
 function handleViewportWheel(e: WheelEvent) {
   if (store.panelState === '2d' || store.isTransitioning) return
   const wantsZoom = e.ctrlKey || e.metaKey || isLeftButtonDown || (e.buttons & 1) === 1
-  if (!wantsZoom) return
 
   markInteraction()
+
+  if (!wantsZoom) {
+    // 普通滚轮上下调整画板倾角（0° ~ 50°）
+    if (Math.abs(e.deltaY) < 1) return
+    const step = Math.sign(e.deltaY) * Math.max(1, Math.min(5, Math.round(Math.abs(e.deltaY) / 35)))
+    store.setTiltX(store.settings.tiltX + step)
+    return
+  }
+
   const factor = Math.exp(-e.deltaY * 0.0018)
   store.setUserScale(store.settings.userScale * factor)
 
