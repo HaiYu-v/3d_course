@@ -82,11 +82,12 @@ function instrumentThreeAnimBlocks(code: string): string {
   // 没有 @anim 块在 return(t) 内部则不改写
   if (sections.length === 0) return code
 
+  const allKeys = sections.map((s) => ({ level: s.level, label: s.label }))
   const preambleText = preamble.join('\n')
   const rewrittenBlocks = sections.map((sec) => {
     return [
       '  {',
-      `    const ${tVar} = __getAnimTime(${JSON.stringify(sec.level)}, ${JSON.stringify(sec.label)}, __globalT);`,
+      `    const ${tVar} = __getAnimTime(${JSON.stringify(sec.level)}, ${JSON.stringify(sec.label)}, __globalT, ${JSON.stringify(allKeys)});`,
       preambleText,
       ...sec.lines,
       '  }',
@@ -400,7 +401,12 @@ export function registerThreeCard(reg: ThreeCardRegistration): () => void {
     ''
 
   // 为当前 3D 卡片生成独立的 @anim 通道时间查询器
-  const getAnimTimeForThisCard = (level: string, label: string, globalT: number): number => {
+  const getAnimTimeForThisCard = (
+    level: string,
+    label: string,
+    globalT: number,
+    allBlocks?: Array<{ level: string; label: string }>,
+  ): number => {
     const cid =
       resolvedCellId ||
       (reg.anchorEl?.closest('[data-cell-id]') as HTMLElement | null)?.dataset.cellId ||
@@ -411,9 +417,22 @@ export function registerThreeCard(reg: ThreeCardRegistration): () => void {
     if (!channels) return globalT
     // 编排了整卡 '*' 时：所有子动效跟随整卡变速时间
     if (typeof channels['*'] === 'number') return channels['*']
-    // 编排了具体子动效时：仅被编排的通道按自身时间播放，未编排的通道冻结在 0
+    // 精确命中当前子动效通道
     if (typeof channels[level] === 'number') return channels[level]
     if (typeof channels[label] === 'number') return channels[label]
+
+    // 兼容模糊匹配：如果用户拖了旧标注（如"轨道环与光点入场"），匹配包含公共关键词的动画块（如"轨道环旋转与上下浮动"）
+    const channelEntries = Object.entries(channels)
+    for (const [k, v] of channelEntries) {
+      if (k.length >= 2 && (label.includes(k.slice(0, 2)) || k.includes(label.slice(0, 2)))) {
+        return v
+      }
+    }
+
+    // 只要该卡已编排了本函数内的任意子动效，未命中的其他子动效严格冻结为 0
+    if (allBlocks && allBlocks.some((b) => typeof channels[b.level] === 'number' || typeof channels[b.label] === 'number')) {
+      return 0
+    }
     return 0
   }
 
