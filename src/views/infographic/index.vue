@@ -1054,9 +1054,9 @@ function applyDirectorFrame(state: DirectorFrameState) {
       const cid = cellEl?.dataset.cellId || ''
       const hasOverride = Boolean(cid && state.cardTimes && typeof state.cardTimes[cid] === 'number')
       if (hasOverride) {
-        frame.contentWindow?.postMessage({ type: 'cf:mc-seek', timeSec: state.cardTimes![cid] }, '*')
+        frame.contentWindow?.postMessage({ type: 'cf:mc-seek', timeSec: state.cardTimes![cid], clamp: true }, '*')
       } else if (directorDeterministic) {
-        frame.contentWindow?.postMessage({ type: 'cf:mc-seek', timeSec }, '*')
+        frame.contentWindow?.postMessage({ type: 'cf:mc-seek', timeSec, clamp: false }, '*')
       } else {
         frame.contentWindow?.postMessage({ type: 'cf:mc-resume' }, '*')
       }
