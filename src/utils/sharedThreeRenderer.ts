@@ -145,8 +145,14 @@ function disposeScene(scene: THREE.Scene) {
   })
 }
 
-function isNearViewport(el: HTMLElement): boolean {
-  const rect = el.getBoundingClientRect()
+const _tmpQuat = new THREE.Quaternion()
+const _tmpEuler = new THREE.Euler()
+const _tmpCamPos = new THREE.Vector3()
+const _tmpCamForward = new THREE.Vector3()
+const _tmpCamUp = new THREE.Vector3()
+const _tmpLookAt = new THREE.Vector3()
+
+function isRectNearViewport(rect: DOMRect): boolean {
   if (rect.width === 0 || rect.height === 0) return false
   const pad = 160
   return (
@@ -163,16 +169,20 @@ function renderOneEntry(
   liveTiltX?: number,
   liveTiltY?: number,
   liveScale?: number,
+  cachedCanvasRect?: DOMRect,
+  cachedAnchorRect?: DOMRect,
+  previewFast = false,
 ) {
   if (!entry.ctx2d) return
-  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+  const dpr = Math.min(window.devicePixelRatio || 1, previewFast ? 1.5 : 2)
   const cssW = Math.max(120, Math.round(entry.canvas.clientWidth || 480))
   const cssH = Math.max(80, Math.round(entry.canvas.clientHeight || 340))
-  const canvasRect = entry.canvas.getBoundingClientRect()
+  const canvasRect = cachedCanvasRect ?? entry.canvas.getBoundingClientRect()
   const exactScale =
     liveScale ?? (entry.getScale ? entry.getScale() : canvasRect.width / cssW)
   const scale = Math.max(0.02, exactScale || 1)
-  const renderDpr = Math.min(2, dpr * Math.max(1, scale))
+  const maxDpr = previewFast ? 1.5 : 2
+  const renderDpr = Math.min(maxDpr, dpr * Math.max(1, previewFast ? Math.min(scale, 1.25) : scale))
   const pxW = Math.round(cssW * renderDpr)
   const pxH = Math.round(cssH * renderDpr)
 
@@ -182,8 +192,10 @@ function renderOneEntry(
   }
 
   const renderer = getRenderer()
-  renderer.setPixelRatio(1)
-  renderer.setSize(pxW, pxH, false)
+  if (renderer.domElement.width !== pxW || renderer.domElement.height !== pxH) {
+    renderer.setPixelRatio(1)
+    renderer.setSize(pxW, pxH, false)
+  }
 
   // 严格以 XY 平面为 2D 画板平面（z = 0），+Z 轴为垂直画板向上长出的高度轴
   // 同时同步实时倾角（含呼吸与鼠标视差 finalRx / finalRy），0 帧延迟跟随工作台节奏
@@ -192,7 +204,8 @@ function renderOneEntry(
     const tiltYDeg = liveTiltY ?? 0
     const tiltXRad = (tiltXDeg * Math.PI) / 180
     const tiltYRad = (tiltYDeg * Math.PI) / 180
-    const anchorRect = entry.anchorEl ? entry.anchorEl.getBoundingClientRect() : canvasRect
+    const anchorRect =
+      cachedAnchorRect ?? (entry.anchorEl ? entry.anchorEl.getBoundingClientRect() : canvasRect)
     const anchorCssW = entry.anchorEl?.clientWidth || cssW / 2
     // 分别计算底座虚线框与 3D 画布在屏幕上的真实像素倍率，
     // 让 3D 底座宽度在屏幕上 100% 恒等于 anchorRect.width（随倾角自然透视缩放，绝不反着缩）
@@ -223,16 +236,16 @@ function renderOneEntry(
 
     // 逆向应用 CSS rotateX(tiltX) rotateY(tiltY) 得到相机在画板 XY+Z 局部坐标系下的精确姿态
     // 右手系中 +tiltXRad 将相机置于 -Y/+Z 处，使沿 +Z 生长的 3D 物体朝画面上方立体伸出
-    const invQ = new THREE.Quaternion().setFromEuler(
-      new THREE.Euler(tiltXRad, -tiltYRad, 0, 'YXZ'),
-    )
-    const camPos = new THREE.Vector3(vx, vy, camDist).applyQuaternion(invQ)
-    const camForward = new THREE.Vector3(0, 0, -1).applyQuaternion(invQ)
-    const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(invQ)
+    _tmpEuler.set(tiltXRad, -tiltYRad, 0, 'YXZ')
+    _tmpQuat.setFromEuler(_tmpEuler)
+    _tmpCamPos.set(vx, vy, camDist).applyQuaternion(_tmpQuat)
+    _tmpCamForward.set(0, 0, -1).applyQuaternion(_tmpQuat)
+    _tmpCamUp.set(0, 1, 0).applyQuaternion(_tmpQuat)
+    _tmpLookAt.copy(_tmpCamPos).add(_tmpCamForward)
 
-    entry.camera.position.copy(camPos)
-    entry.camera.up.copy(camUp)
-    entry.camera.lookAt(camPos.clone().add(camForward))
+    entry.camera.position.copy(_tmpCamPos)
+    entry.camera.up.copy(_tmpCamUp)
+    entry.camera.lookAt(_tmpLookAt)
 
     const offsetX = (localDx - (originRatioX - 0.5) * cssW) * renderDpr
     const offsetY = (localDy - (originRatioY - 0.5) * cssH) * renderDpr
@@ -266,10 +279,10 @@ function buildTransformSignature(
   liveTiltX: number,
   liveTiltY: number,
   liveScale: number,
+  anchorRect: DOMRect,
 ): string {
-  const r = (entry.anchorEl || entry.canvas).getBoundingClientRect()
   const ax = entry.getShowAxes?.() ? 1 : 0
-  return `${liveTiltX.toFixed(3)}|${liveTiltY.toFixed(3)}|${liveScale.toFixed(4)}|${ax}|${Math.round(r.left * 2)}|${Math.round(r.top * 2)}|${Math.round(r.width * 2)}|${Math.round(r.height * 2)}`
+  return `${liveTiltX.toFixed(3)}|${liveTiltY.toFixed(3)}|${liveScale.toFixed(4)}|${ax}|${Math.round(anchorRect.left * 2)}|${Math.round(anchorRect.top * 2)}|${Math.round(anchorRect.width * 2)}|${Math.round(anchorRect.height * 2)}`
 }
 
 function ensureEntryCellId(entry: ActiveThreeEntry): string {
@@ -301,14 +314,16 @@ export function renderAllThreeCardsFrame(
   const dtSec = needAnimTick ? Math.min(0.1, dtMs / 1000) : 0
 
   for (const entry of entries.values()) {
-    if (!isNearViewport(entry.canvas)) continue
+    const canvasRect = entry.canvas.getBoundingClientRect()
+    if (!isRectNearViewport(canvasRect)) continue
+    const anchorRect = entry.anchorEl ? entry.anchorEl.getBoundingClientRect() : canvasRect
     const cid = ensureEntryCellId(entry)
     const isControlled = Boolean(
       cid &&
         (Object.prototype.hasOwnProperty.call(controlledCardTimes, cid) ||
           Object.prototype.hasOwnProperty.call(controlledCardAnimTimes, cid)),
     )
-    const sig = buildTransformSignature(entry, liveTiltX, liveTiltY, liveScale)
+    const sig = buildTransformSignature(entry, liveTiltX, liveTiltY, liveScale, anchorRect)
     if (isControlled) {
       const targetSec = Math.max(0, controlledCardTimes[cid] ?? 0)
       const animSig = JSON.stringify(controlledCardAnimTimes[cid] || {})
@@ -316,11 +331,11 @@ export function renderAllThreeCardsFrame(
       if (fullSig !== entry.lastTransformSig || Math.abs(entry.elapsed - targetSec) > 0.0005) {
         entry.elapsed = targetSec
         entry.lastTransformSig = fullSig
-        renderOneEntry(entry, -1, liveTiltX, liveTiltY, liveScale)
+        renderOneEntry(entry, -1, liveTiltX, liveTiltY, liveScale, canvasRect, anchorRect, false)
       }
     } else if (sig !== entry.lastTransformSig || needAnimTick) {
       entry.lastTransformSig = sig
-      renderOneEntry(entry, needAnimTick ? dtSec : 0, liveTiltX, liveTiltY, liveScale)
+      renderOneEntry(entry, needAnimTick ? dtSec : 0, liveTiltX, liveTiltY, liveScale, canvasRect, anchorRect, false)
     }
   }
 }
@@ -333,6 +348,7 @@ export function seekAllThreeCardsFrame(
   liveScale: number,
   cardTimes?: Record<string, number>,
   cardAnimTimes?: Record<string, Record<string, number>>,
+  previewFast = false,
 ) {
   lastLiveTiltX = liveTiltX
   lastLiveTiltY = liveTiltY
@@ -342,16 +358,23 @@ export function seekAllThreeCardsFrame(
   if (entries.size === 0) return
 
   for (const entry of entries.values()) {
-    if (!isNearViewport(entry.canvas)) continue
+    const canvasRect = entry.canvas.getBoundingClientRect()
+    if (!isRectNearViewport(canvasRect)) continue
+    const anchorRect = entry.anchorEl ? entry.anchorEl.getBoundingClientRect() : canvasRect
     const cid = ensureEntryCellId(entry)
     const hasOverride = Boolean(
       cardTimes && cid && typeof cardTimes[cid] === 'number',
     )
-    const overrideSec = hasOverride ? cardTimes![cid]! : timeSec
-    entry.elapsed = Math.max(0, overrideSec)
+    const targetSec = Math.max(0, hasOverride ? cardTimes![cid]! : timeSec)
     const animSig = cid && cardAnimTimes?.[cid] ? JSON.stringify(cardAnimTimes[cid]) : ''
-    entry.lastTransformSig = `${buildTransformSignature(entry, liveTiltX, liveTiltY, liveScale)}|${animSig}`
-    renderOneEntry(entry, -1, liveTiltX, liveTiltY, liveScale)
+    const fullSig = `${buildTransformSignature(entry, liveTiltX, liveTiltY, liveScale, anchorRect)}|${animSig}|${previewFast ? 1 : 0}`
+    // 变换与时间均未变化时跳过 WebGL 渲染，避免静止/定格卡片空耗 GPU
+    if (fullSig === entry.lastTransformSig && Math.abs(entry.elapsed - targetSec) <= 0.0005) {
+      continue
+    }
+    entry.elapsed = targetSec
+    entry.lastTransformSig = fullSig
+    renderOneEntry(entry, -1, liveTiltX, liveTiltY, liveScale, canvasRect, anchorRect, previewFast)
   }
 }
 

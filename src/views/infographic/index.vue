@@ -58,7 +58,6 @@
       <div
         ref="worldPlaneRef"
         class="preserve-3d relative flex w-max flex-col items-center gap-0"
-        :style="{ transform: worldPlaneTransform }"
       >
         <!-- 无限浅色正方形网格地面（合理尺寸覆盖 4 章漫游，避免超大 3D 纹理吃满显存） -->
         <div
@@ -311,7 +310,7 @@ const stage2DTransform = ref('')
 const hidden2DCellId = ref<string | null>(null)
 
 // 3D 世界平面实时 transform
-const worldPlaneTransform = ref('')
+let lastWorldPlaneTransform = ''
 const isDragging = ref(false)
 
 // 柱状图实时动画高度映射（key 为 string 类型 pillar.id）
@@ -434,8 +433,17 @@ function panToNode(index: number, smooth = true) {
 }
 
 let lastDirectorFrame: DirectorFrameState | null = null
+const cellOffsetCache = new Map<string, { dx: number; dy: number }>()
+let viewportPerspCache: { d: number; px: number; py: number } | null = null
+const lastIframeSeekState = new WeakMap<HTMLIFrameElement, string>()
+
+function invalidateLayoutCaches() {
+  cellOffsetCache.clear()
+  viewportPerspCache = null
+}
 
 function updateBaseScale(skipReapply = false) {
+  invalidateLayoutCaches()
   const sw = stageShellRef.value?.clientWidth || window.innerWidth
   const sh = stageShellRef.value?.clientHeight || window.innerHeight
   const hasBothBoards = store.sceneData.timelineNodes.some((n) => n.topBoard && n.bottomBoard)
@@ -805,6 +813,12 @@ function animatePillarsEntrance() {
 }
 
 function updateAmbientCamera(now: number) {
+  // 导演确定性播放/导出期间由 applyDirectorFrame 独占驱动，避免两套循环互相覆写 transform 引发重渲染卡顿
+  if (directorDeterministic) {
+    cameraRafId = requestAnimationFrame(updateAmbientCamera)
+    return
+  }
+
   if (store.panelState !== '2d' && !store.isTransitioning && pressedKeys.size > 0) {
     const speed = 16 / Math.max(0.45, store.settings.userScale)
     let dx = 0
@@ -852,11 +866,11 @@ function updateAmbientCamera(now: number) {
   const nextTransform =
     `translate3d(${(store.pan.x + bTx).toFixed(2)}px, ${(store.pan.y + bTy).toFixed(2)}px, ${bTz.toFixed(2)}px) ` +
     `scale3d(${s}, ${s}, ${s}) ` +
-    `rotateX(${finalRx.toFixed(2)}deg) ` +
-    `rotateY(${finalRy.toFixed(2)}deg)`
+    `rotateX(${finalRx.toFixed(3)}deg) ` +
+    `rotateY(${finalRy.toFixed(3)}deg)`
 
-  if (nextTransform !== worldPlaneTransform.value) {
-    worldPlaneTransform.value = nextTransform
+  if (nextTransform !== lastWorldPlaneTransform) {
+    lastWorldPlaneTransform = nextTransform
     if (stageShellRef.value) {
       stageShellRef.value.style.setProperty('--stand-angle', `-${finalRx.toFixed(3)}deg`)
     }
@@ -897,6 +911,7 @@ function renderLiveCanvases(now: number) {
     const shouldDraw =
       !isDragging.value &&
       !store.isTransitioning &&
+      !(directorDeterministic && liveCanvasInitialized) &&
       (store.settings.foomAnim || !liveCanvasInitialized)
 
     if (shouldDraw) {
@@ -967,6 +982,9 @@ let directorDeterministic = isExportMode
 
 /** 计算指定卡片在 worldPlane 局部坐标系下相对于世界中心的精确偏移量（不受当前 pan/tilt/scale 影响） */
 function computeCellLocalOffset(cellId: string): { dx: number; dy: number } | null {
+  const cached = cellOffsetCache.get(cellId)
+  if (cached) return cached
+
   const worldEl = worldPlaneRef.value
   const cellComp = cellRefs.get(cellId)
   const targetEl = (cellComp?.getCardElement() || cellComp?.$el) as HTMLElement | undefined
@@ -988,14 +1006,19 @@ function computeCellLocalOffset(cellId: string): { dx: number; dy: number } | nu
   const cellCenterY = y + targetEl.offsetHeight / 2
   const worldCenterX = worldEl.offsetWidth / 2
   const worldCenterY = worldEl.offsetHeight / 2
-  return {
+  const res = {
     dx: cellCenterX - worldCenterX,
     dy: cellCenterY - worldCenterY,
   }
+  if (worldEl.offsetWidth > 0 && targetEl.offsetWidth > 0) {
+    cellOffsetCache.set(cellId, res)
+  }
+  return res
 }
 
 /** 读取 .viewport-3d 的真实 perspective 与 perspective-origin（相对视口正中心） */
 function getViewportPerspective(): { d: number; px: number; py: number } {
+  if (viewportPerspCache) return viewportPerspCache
   const vp = viewportRef.value
   const w = vp?.clientWidth || stageShellRef.value?.clientWidth || window.innerWidth || 1280
   const h = vp?.clientHeight || stageShellRef.value?.clientHeight || window.innerHeight || 720
@@ -1014,7 +1037,11 @@ function getViewportPerspective(): { d: number; px: number; py: number } {
       if (Number.isFinite(parsedY)) oy = parsedY
     }
   }
-  return { d, px: ox - w / 2, py: oy - h / 2 }
+  const res = { d, px: ox - w / 2, py: oy - h / 2 }
+  if (w > 0 && h > 0) {
+    viewportPerspCache = res
+  }
+  return res
 }
 
 /**
@@ -1149,9 +1176,24 @@ function applyDirectorFrame(state: DirectorFrameState) {
     }
   }
 
-  directorSubtitle.value = (state.subtitle || '').trim()
+  const nextSub = (state.subtitle || '').trim()
+  if (directorSubtitle.value !== nextSub) {
+    directorSubtitle.value = nextSub
+  }
   if (state.subtitleStyle) {
-    directorSubtitleStyle.value = { ...directorSubtitleStyle.value, ...state.subtitleStyle }
+    const cur = directorSubtitleStyle.value
+    const sStyle = state.subtitleStyle
+    if (
+      cur.posX !== sStyle.posX ||
+      cur.posY !== sStyle.posY ||
+      cur.fontSizePct !== sStyle.fontSizePct ||
+      cur.color !== sStyle.color ||
+      cur.outlineColor !== sStyle.outlineColor ||
+      cur.outlineWidth !== sStyle.outlineWidth ||
+      cur.bold !== sStyle.bold
+    ) {
+      directorSubtitleStyle.value = { ...cur, ...sStyle }
+    }
   }
 
   const s = finalScale.toFixed(4)
@@ -1160,35 +1202,60 @@ function applyDirectorFrame(state: DirectorFrameState) {
     `scale3d(${s}, ${s}, ${s}) ` +
     `rotateX(${clampedTiltX.toFixed(3)}deg) ` +
     `rotateY(${store.settings.tiltY.toFixed(3)}deg)`
-  worldPlaneTransform.value = nextTransform
   // 同步直接写入 --stand-angle 与 worldPlane transform，确保 seekAllThreeCardsFrame 读取 DOM 几何前两者零延迟精确抵消
   if (stageShellRef.value) {
     stageShellRef.value.style.setProperty('--stand-angle', `-${clampedTiltX.toFixed(3)}deg`)
   }
-  if (worldPlaneRef.value) {
+  if (worldPlaneRef.value && lastWorldPlaneTransform !== nextTransform) {
+    lastWorldPlaneTransform = nextTransform
     worldPlaneRef.value.style.transform = nextTransform
   }
 
   // 同步驱动 Three.js 3D 卡确定性定帧（支持每张卡独立 cardTimes 与多子动效独立通道 cardAnimTimes）
   const timeSec = Math.max(0, (state.timeMs || 0) / 1000)
-  seekAllThreeCardsFrame(timeSec, clampedTiltX, store.settings.tiltY, finalScale, state.cardTimes, state.cardAnimTimes)
-  if (!isExportMode) {
-    requestAnimationFrame(() => {
-      seekAllThreeCardsFrame(timeSec, clampedTiltX, store.settings.tiltY, finalScale, state.cardTimes, state.cardAnimTimes)
-    })
-  }
+  const previewFast = !isExportMode && directorDeterministic
+  seekAllThreeCardsFrame(
+    timeSec,
+    clampedTiltX,
+    store.settings.tiltY,
+    finalScale,
+    state.cardTimes,
+    state.cardAnimTimes,
+    previewFast,
+  )
 
-  // 通知所有 Motion Canvas 网页卡 iframe：已编排的严格按编排定帧，未编排且非播放/导出态则恢复自由循环
+  // 通知视口内 Motion Canvas 网页卡 iframe：跳过离屏与未变化帧，避免无意义的跨 iframe 重绘
   document.querySelectorAll<HTMLIFrameElement>('iframe').forEach((frame) => {
     try {
       const cellEl = frame.closest('[data-cell-id]') as HTMLElement | null
       const cid = cellEl?.dataset.cellId || ''
       const hasOverride = Boolean(cid && state.cardTimes && typeof state.cardTimes[cid] === 'number')
       if (hasOverride) {
-        frame.contentWindow?.postMessage({ type: 'cf:mc-seek', timeSec: state.cardTimes![cid], clamp: true }, '*')
+        const targetT = state.cardTimes![cid]
+        const key = `o:${targetT.toFixed(4)}`
+        if (lastIframeSeekState.get(frame) === key) return
+        if (!isExportMode) {
+          const r = frame.getBoundingClientRect()
+          if (r.right < -120 || r.left > window.innerWidth + 120 || r.bottom < -120 || r.top > window.innerHeight + 120) {
+            return
+          }
+        }
+        lastIframeSeekState.set(frame, key)
+        frame.contentWindow?.postMessage({ type: 'cf:mc-seek', timeSec: targetT, clamp: true }, '*')
       } else if (directorDeterministic) {
+        const key = `d:${timeSec.toFixed(4)}`
+        if (lastIframeSeekState.get(frame) === key) return
+        if (!isExportMode) {
+          const r = frame.getBoundingClientRect()
+          if (r.right < -120 || r.left > window.innerWidth + 120 || r.bottom < -120 || r.top > window.innerHeight + 120) {
+            return
+          }
+        }
+        lastIframeSeekState.set(frame, key)
         frame.contentWindow?.postMessage({ type: 'cf:mc-seek', timeSec, clamp: false }, '*')
       } else {
+        if (lastIframeSeekState.get(frame) === 'resume') return
+        lastIframeSeekState.set(frame, 'resume')
         frame.contentWindow?.postMessage({ type: 'cf:mc-resume' }, '*')
       }
     } catch {
@@ -1223,6 +1290,7 @@ watch(
 watch(
   () => store.sceneData,
   () => {
+    invalidateLayoutCaches()
     scheduleAutoSaveToHost()
   },
   { deep: true },
