@@ -125,12 +125,13 @@ function renderOneEntry(
     const tiltYRad = (tiltYDeg * Math.PI) / 180
     const anchorRect = entry.anchorEl ? entry.anchorEl.getBoundingClientRect() : canvasRect
     const anchorCssW = entry.anchorEl?.clientWidth || cssW / 2
-    // 画布以最底边(50% 100%)抬起平行于屏幕后，因 Z 轴前移会带来微小的 CSS 透视放大倍率 k，
-    // 除掉 k 即可保证 3D 坐标系与底座虚线框在任意倾角和缩放下 1:1 严丝合缝
-    const canvasScreenScale = canvasRect.width > 0 ? canvasRect.width / cssW : scale
-    const depthBoost = Math.max(0.5, canvasScreenScale / scale)
+    // 分别计算底座虚线框与 3D 画布在屏幕上的真实像素倍率，
+    // 让 3D 底座宽度在屏幕上 100% 恒等于 anchorRect.width（随倾角自然透视缩放，绝不反着缩）
+    const anchorScreenScale = anchorRect.width > 0 ? anchorRect.width / anchorCssW : scale
+    const canvasScreenScale = canvasRect.width > 0 ? canvasRect.width / cssW : anchorScreenScale
+    const depthBoost = Math.max(0.5, canvasScreenScale / Math.max(0.05, anchorScreenScale))
     const pxPerUnit = Math.max(40, anchorCssW / CARD_WIDTH_UNITS) / depthBoost
-    const localPersp = CSS_PERSPECTIVE_PX / depthBoost
+    const localPersp = (CSS_PERSPECTIVE_PX * scale) / Math.max(0.05, canvasScreenScale)
     const camDist = localPersp / pxPerUnit
 
     const originScreenX = anchorRect.left + anchorRect.width * 0.5
