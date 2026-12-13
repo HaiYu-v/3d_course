@@ -611,8 +611,21 @@ function handleViewportWheel(e: WheelEvent) {
     return
   }
 
+  const oldScale = store.settings.userScale
   const factor = Math.exp(-e.deltaY * 0.0018)
-  store.setUserScale(store.settings.userScale * factor)
+  store.setUserScale(oldScale * factor)
+  const newScale = store.settings.userScale
+
+  // 以鼠标当前位置为中心进行缩放（补偿 pan 偏移，确保鼠标指向的点保持不动）
+  if (viewportRef.value && oldScale > 0 && newScale !== oldScale) {
+    const rect = viewportRef.value.getBoundingClientRect()
+    const mx = e.clientX - (rect.left + rect.width / 2)
+    const my = e.clientY - (rect.top + rect.height / 2)
+    const ratio = newScale / oldScale
+    const nextPanX = mx - (mx - store.pan.x) * ratio
+    const nextPanY = my - (my - store.pan.y) * ratio
+    store.setPan(nextPanX, nextPanY)
+  }
 
   if (isLeftButtonDown || (e.buttons & 1) === 1) {
     suppressNextClick = true
