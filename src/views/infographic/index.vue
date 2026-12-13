@@ -964,13 +964,14 @@ function applyDirectorFrame(state: DirectorFrameState) {
   store.setUserScale(state.userScale)
 
   const finalScale = store.settings.baseScale * store.settings.userScale
+  const tiltCos = Math.cos((clampedTiltX * Math.PI) / 180)
   let panX = state.panX
   let panY = state.panY
   if (state.focusCellId) {
     const off = computeCellLocalOffset(state.focusCellId)
     if (off) {
       panX = -off.dx * finalScale
-      panY = -off.dy * finalScale
+      panY = -off.dy * finalScale * tiltCos
     }
   }
   store.setPan(panX, panY)
@@ -1132,8 +1133,9 @@ onMounted(() => {
         const off = computeCellLocalOffset(focusCellId)
         if (off) {
           const finalScale = store.settings.baseScale * useScale
+          const tiltCos = Math.cos((store.settings.tiltX * Math.PI) / 180)
           panX = -off.dx * finalScale
-          panY = -off.dy * finalScale
+          panY = -off.dy * finalScale * tiltCos
         }
       }
       postDirectorCameraToHost({
