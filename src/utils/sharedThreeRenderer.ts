@@ -125,8 +125,12 @@ function renderOneEntry(
     const tiltYRad = (tiltYDeg * Math.PI) / 180
     const anchorRect = entry.anchorEl ? entry.anchorEl.getBoundingClientRect() : canvasRect
     const anchorCssW = entry.anchorEl?.clientWidth || cssW / 2
-    const pxPerUnit = Math.max(40, anchorCssW / CARD_WIDTH_UNITS)
-    const localPersp = CSS_PERSPECTIVE_PX
+    // 画布以最底边(50% 100%)抬起平行于屏幕后，因 Z 轴前移会带来微小的 CSS 透视放大倍率 k，
+    // 除掉 k 即可保证 3D 坐标系与底座虚线框在任意倾角和缩放下 1:1 严丝合缝
+    const canvasScreenScale = canvasRect.width > 0 ? canvasRect.width / cssW : scale
+    const depthBoost = Math.max(0.5, canvasScreenScale / scale)
+    const pxPerUnit = Math.max(40, anchorCssW / CARD_WIDTH_UNITS) / depthBoost
+    const localPersp = CSS_PERSPECTIVE_PX / depthBoost
     const camDist = localPersp / pxPerUnit
 
     const originScreenX = anchorRect.left + anchorRect.width * 0.5
@@ -134,8 +138,8 @@ function renderOneEntry(
     const originRatioX = canvasRect.width > 0 ? (originScreenX - canvasRect.left) / canvasRect.width : 0.5
     const originRatioY = canvasRect.height > 0 ? (originScreenY - canvasRect.top) / canvasRect.height : 0.5
 
-    const localDx = (originScreenX - window.innerWidth / 2) / scale
-    const localDy = (originScreenY - window.innerHeight / 2) / scale
+    const localDx = (originScreenX - window.innerWidth / 2) / canvasScreenScale
+    const localDy = (originScreenY - window.innerHeight / 2) / canvasScreenScale
     const vx = -localDx / pxPerUnit
     const vy = localDy / pxPerUnit
 

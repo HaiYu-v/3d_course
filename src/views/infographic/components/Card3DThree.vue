@@ -39,10 +39,10 @@
         </div>
       </div>
 
-      <!-- 四周各扩展 50% 透明画布（宽 200% / 高 200%），让 3D 物体自由超出卡片边界而不被截断 -->
+      <!-- 四周各扩展 50% 透明画布（宽 200% / 高 200%），以画布最底边为旋转轴抬起，确保整张画布都在卡片表面之上、绝不穿模被白板裁切 -->
       <div
         class="pointer-events-none absolute -bottom-[50%] -left-[50%] h-[200%] w-[200%]"
-        style="transform-origin: 50% 75%; transform: translateZ(4px) rotateX(var(--stand-angle))"
+        style="transform-origin: 50% 100%; transform: translateZ(4px) rotateX(var(--stand-angle))"
       >
         <canvas ref="canvasRef" class="h-full w-full" />
       </div>
