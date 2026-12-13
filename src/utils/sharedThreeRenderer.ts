@@ -96,18 +96,16 @@ function renderOneEntry(entry: ActiveThreeEntry, dt: number) {
   entry.camera.aspect = cssW / cssH
   entry.camera.updateProjectionMatrix()
 
-  // 自动将画板倾角映射到 3D 相机仰角（若用户代码设置 camera.userData.customCamera = true 则不覆盖）
+  // 自动将画板倾角映射到 3D 相机仰角（与立起的透明画布配合，保证俯视角度与 XY 地面严丝合缝）
   if (!entry.camera.userData?.customCamera && entry.getTiltX) {
     const tiltDeg = entry.getTiltX()
-    const radius = entry.baseCamPos.length() || 6.5
-    const baseElev = Math.atan2(entry.baseCamPos.y, Math.hypot(entry.baseCamPos.x, entry.baseCamPos.z))
+    const radius = entry.baseCamPos.length() || 7.2
     const azim = Math.atan2(entry.baseCamPos.x, entry.baseCamPos.z)
-    const extraRad = ((tiltDeg - 28) * Math.PI) / 180 * 0.65
-    const elev = Math.max(0.08, Math.min(Math.PI / 2 - 0.12, baseElev + extraRad))
+    const elev = Math.max(0.12, Math.min(Math.PI / 2 - 0.15, (tiltDeg * Math.PI) / 180 + 0.12))
     const horiz = Math.cos(elev) * radius
     entry.camera.position.set(
       Math.sin(azim) * horiz,
-      Math.sin(elev) * radius,
+      entry.baseCamLookAt.y + Math.sin(elev) * radius,
       Math.cos(azim) * horiz,
     )
     entry.camera.lookAt(entry.baseCamLookAt)
@@ -157,9 +155,9 @@ export function registerThreeCard(reg: ThreeCardRegistration): () => void {
   unregisterThreeCard(reg.id)
 
   const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 100)
-  camera.position.set(0, 3.4, 6.2)
-  camera.lookAt(0, 0.6, 0)
+  const camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 100)
+  camera.position.set(0, 3.6, 6.4)
+  camera.lookAt(0, 1.35, 0)
 
   // 预置三点摄影棚灯光，让 AI 无需重复配置基础照明
   const hemi = new THREE.HemisphereLight(0xf8fafc, 0x334155, 0.9)
@@ -197,7 +195,7 @@ export function registerThreeCard(reg: ThreeCardRegistration): () => void {
   }
 
   const baseCamPos = camera.position.clone()
-  const baseCamLookAt = new THREE.Vector3(0, 0.6, 0)
+  const baseCamLookAt = new THREE.Vector3(0, 1.35, 0)
   const entry: ActiveThreeEntry = {
     id: reg.id,
     canvas: reg.canvas,
