@@ -99,25 +99,37 @@ function renderOneEntry(entry: ActiveThreeEntry, dt: number) {
   renderer.setSize(pxW, pxH, false)
 
   // 严格以 XY 平面为 2D 画板平面（z = 0），+Z 轴为垂直画板向上长出的高度轴
-  // 相机焦距与 CSS perspective(1450px) 数学全等，随画板倾角 tiltX 精确绕 X 轴俯仰
+  // 通过离轴投影（Off-Axis Frustum）将 Three.js 灭点 100% 锁死在工作台视口中心，
+  // 使左/右列及任意 pan/tiltX 下，Three.js 的 XY 平面四条边与 CSS 虚线框完全平行重合
   if (!entry.camera.userData?.customCamera) {
     const tiltDeg = entry.getTiltX ? entry.getTiltX() : 28
     const tiltRad = (tiltDeg * Math.PI) / 180
-    const fovRad = 2 * Math.atan(cssH / (2 * CSS_PERSPECTIVE_PX))
+    const rect = entry.canvas.getBoundingClientRect()
+    const scale = Math.max(0.15, rect.width / cssW)
+    const localPersp = CSS_PERSPECTIVE_PX / scale
+    const camDist = localPersp / PX_PER_UNIT
+
+    // 计算卡片中心相对工作台视口正中心的局部水平偏移（决定灭点左右位置）
+    const localDx = (rect.left + rect.width / 2 - window.innerWidth / 2) / scale
+    const vx = -localDx / PX_PER_UNIT
+
+    const fovRad = 2 * Math.atan(cssH / (2 * localPersp))
     entry.camera.fov = (fovRad * 180) / Math.PI
     entry.camera.aspect = cssW / cssH
     entry.camera.position.set(
-      0,
-      -CAM_DIST_UNITS * Math.sin(tiltRad),
-      CAM_DIST_UNITS * Math.cos(tiltRad),
+      vx,
+      -camDist * Math.sin(tiltRad),
+      camDist * Math.cos(tiltRad),
     )
     entry.camera.up.set(0, Math.cos(tiltRad), Math.sin(tiltRad))
-    entry.camera.lookAt(0, 0, 0)
+    entry.camera.lookAt(vx, 0, 0)
 
-    // 画布高度为虚线底座的 1.12 倍，将 XY 原点 (0,0,0) 精确对齐到虚线底座投影中心
+    // 水平离轴补偿 localDx（把卡片原点拉回画布正中，同时保持灭点在视口正中）
+    // 垂直离轴补偿：画布高度为虚线底座的 1.12 倍，将 XY 原点对齐虚线底座投影中心
     const targetBottomRatio = (0.5 * Math.cos(tiltRad)) / CANVAS_HEIGHT_RATIO
+    const offsetX = localDx * dpr
     const offsetY = -(0.5 - targetBottomRatio) * pxH
-    entry.camera.setViewOffset(pxW, pxH, 0, offsetY, pxW, pxH)
+    entry.camera.setViewOffset(pxW, pxH, offsetX, offsetY, pxW, pxH)
     entry.lastTiltX = tiltDeg
   } else {
     entry.camera.aspect = cssW / cssH
