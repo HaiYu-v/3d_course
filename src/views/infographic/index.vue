@@ -183,6 +183,21 @@
       </div>
     </main>
 
+    <!-- 导演拖拽定位中心十字准星（仅在点击「拖拽定位」时出现，不挡鼠标交互） -->
+    <div
+      v-if="directorPanMode"
+      class="pointer-events-none absolute inset-0 z-[56] flex items-center justify-center"
+    >
+      <div class="relative flex h-12 w-12 items-center justify-center">
+        <span class="absolute h-[1.5px] w-12 bg-rose-500/85 shadow-[0_0_6px_rgba(244,63,94,0.9)]" />
+        <span class="absolute h-12 w-[1.5px] bg-rose-500/85 shadow-[0_0_6px_rgba(244,63,94,0.9)]" />
+        <span class="h-3 w-3 rounded-full border-2 border-rose-500 bg-white/80 shadow-sm" />
+      </div>
+      <div class="absolute top-3 rounded-full bg-rose-500/90 px-3 py-1 text-[11px] font-bold text-white shadow">
+        拖拽画面以记录镜头中心位置
+      </div>
+    </div>
+
     <!-- 导演字幕叠层（有字幕文案时居中浮现于舞台底部） -->
     <div
       v-if="directorSubtitle"
@@ -627,6 +642,9 @@ function handleWindowPointerMove(e: PointerEvent) {
     dragState.moved = true
   }
   store.setPan(dragState.startPanX + dx, dragState.startPanY + dy)
+  if (directorPanMode.value) {
+    postDirectorPanLiveToHost(store.pan.x, store.pan.y)
+  }
   markInteraction()
 }
 
@@ -883,6 +901,7 @@ function renderLiveCanvases(now: number) {
 import {
   isEmbeddedInHost,
   postDirectorCameraToHost,
+  postDirectorPanLiveToHost,
   saveSchemaToHost,
   setupHostBridge,
   type DirectorFrameState,
@@ -892,6 +911,7 @@ const urlParams = new URLSearchParams(window.location.search)
 const isExportMode = urlParams.get('export') === '1'
 const isDirectorMode = isExportMode || urlParams.get('director') === '1'
 const directorSubtitle = ref('')
+const directorPanMode = ref(false)
 let directorDeterministic = isExportMode
 
 /** 计算指定卡片在 worldPlane 局部坐标系下相对于世界中心的精确偏移量（不受当前 pan/tilt/scale 影响） */
@@ -962,9 +982,24 @@ function applyDirectorFrame(state: DirectorFrameState) {
     if (p >= 0.999) {
       stage2DTransform.value = 'translate(0px, 0px) scale(1)'
     } else {
-      const startScale = 0.35
+      // 从目标卡片在舞台上的真实屏幕位置平滑展开到全屏
+      let startX = 0
+      let startY = 0
+      let startScale = 0.35
+      const shellRect = stageShellRef.value?.getBoundingClientRect()
+      const cellEl = cellRefs.get(v2d.cellId)?.$el as HTMLElement | undefined
+      if (shellRect && cellEl) {
+        const cardRect = cellEl.getBoundingClientRect()
+        if (cardRect.width > 0 && shellRect.width > 0) {
+          startX = cardRect.left + cardRect.width / 2 - (shellRect.left + shellRect.width / 2)
+          startY = cardRect.top + cardRect.height / 2 - (shellRect.top + shellRect.height / 2)
+          startScale = Math.max(0.12, Math.min(0.95, cardRect.width / shellRect.width))
+        }
+      }
+      const curX = startX * (1 - p)
+      const curY = startY * (1 - p)
       const curS = startScale + (1 - startScale) * p
-      stage2DTransform.value = `translate(0px, 0px) scale(${curS.toFixed(4)})`
+      stage2DTransform.value = `translate(${curX.toFixed(2)}px, ${curY.toFixed(2)}px) scale(${curS.toFixed(4)})`
     }
   } else {
     if (stage2DOpen.value) {
@@ -1069,6 +1104,12 @@ onMounted(() => {
     },
     onDirectorApply: (state) => {
       applyDirectorFrame(state)
+    },
+    onDirectorPanMode: (enabled) => {
+      directorPanMode.value = enabled
+      if (enabled) {
+        directorDeterministic = false
+      }
     },
     onDirectorGetCamera: (requestId, focusCellId, targetScale) => {
       const useScale = typeof targetScale === 'number' && targetScale > 0 ? targetScale : store.settings.userScale

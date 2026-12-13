@@ -47,6 +47,7 @@ export interface HostBridgeHandlers {
   onInit: (payload: HostInitPayload) => void
   onDirectorApply?: (state: DirectorFrameState) => void
   onDirectorGetCamera?: (requestId?: string, focusCellId?: string | null, targetScale?: number) => void
+  onDirectorPanMode?: (enabled: boolean) => void
 }
 
 function tryParseSceneSchema(raw: unknown): WorkbenchSceneSchema | null {
@@ -109,6 +110,11 @@ export function setupHostBridge(
         typeof data.focusCellId === 'string' ? data.focusCellId : null,
         typeof data.userScale === 'number' ? data.userScale : undefined,
       )
+      return
+    }
+
+    if (data.type === 'cf:director-pan-mode') {
+      handlers.onDirectorPanMode?.(Boolean(data.enabled))
     }
   }
 
@@ -128,6 +134,19 @@ export function postDirectorCameraToHost(snapshot: DirectorCameraSnapshot): void
     {
       type: 'cf:director-camera-state',
       ...snapshot,
+    },
+    '*',
+  )
+}
+
+/** 拖拽定位模式下实时回传平移坐标给宿主编排节点 */
+export function postDirectorPanLiveToHost(panX: number, panY: number): void {
+  if (!isEmbeddedInHost()) return
+  window.parent.postMessage(
+    {
+      type: 'cf:director-pan-live',
+      panX: Math.round(panX * 10) / 10,
+      panY: Math.round(panY * 10) / 10,
     },
     '*',
   )
