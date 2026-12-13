@@ -795,9 +795,10 @@ function updateAmbientCamera(now: number) {
   const finalRx = store.settings.tiltX + parallax.curX + bRotX
   const finalRy = store.settings.tiltY + parallax.curY + bRotY
 
+  const s = finalScale.toFixed(4)
   const nextTransform =
     `translate3d(${(store.pan.x + bTx).toFixed(2)}px, ${(store.pan.y + bTy).toFixed(2)}px, ${bTz.toFixed(2)}px) ` +
-    `scale(${finalScale.toFixed(4)}) ` +
+    `scale3d(${s}, ${s}, ${s}) ` +
     `rotateX(${finalRx.toFixed(2)}deg) ` +
     `rotateY(${finalRy.toFixed(2)}deg)`
 

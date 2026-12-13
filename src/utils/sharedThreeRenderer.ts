@@ -129,9 +129,10 @@ function renderOneEntry(
     // 让 3D 底座宽度在屏幕上 100% 恒等于 anchorRect.width（随倾角自然透视缩放，绝不反着缩）
     const anchorScreenScale = anchorRect.width > 0 ? anchorRect.width / anchorCssW : scale
     const canvasScreenScale = canvasRect.width > 0 ? canvasRect.width / cssW : anchorScreenScale
-    const depthBoost = Math.max(0.5, canvasScreenScale / Math.max(0.05, anchorScreenScale))
+    const depthBoost = Math.max(0.5, canvasScreenScale / Math.max(0.02, anchorScreenScale))
     const pxPerUnit = Math.max(40, anchorCssW / CARD_WIDTH_UNITS) / depthBoost
-    const localPersp = (CSS_PERSPECTIVE_PX * scale) / Math.max(0.05, canvasScreenScale)
+    // 画板采用 scale3d(s, s, s) 真 3D 等比缩放后，屏幕焦距 CSS_PERSPECTIVE_PX 在画布局部坐标系中为 P / canvasScreenScale
+    const localPersp = CSS_PERSPECTIVE_PX / Math.max(0.02, canvasScreenScale)
     const camDist = localPersp / pxPerUnit
 
     const originScreenX = anchorRect.left + anchorRect.width * 0.5
