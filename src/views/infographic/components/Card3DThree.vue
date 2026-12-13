@@ -39,10 +39,10 @@
         </div>
       </div>
 
-      <!-- 四周留出透明画布余量（left:-20% w:140% bottom:-8% h:125%），确保 z>0 立体物体在任意缩放与偏心透视下绝不被 canvas 边缘裁切 -->
+      <!-- 四周大幅扩展透明画布（宽 190% / 高 190%），让高耸的 3D 物体自由超出卡片边界而不被截断 -->
       <div
-        class="pointer-events-none absolute -bottom-[8%] -left-[20%] h-[125%] w-[140%]"
-        style="transform-origin: 50% 93.6%; transform: translateZ(4px) rotateX(var(--stand-angle))"
+        class="pointer-events-none absolute -bottom-[25%] -left-[45%] h-[190%] w-[190%]"
+        style="transform-origin: 50% 86.84%; transform: translateZ(4px) rotateX(var(--stand-angle))"
       >
         <canvas ref="canvasRef" class="h-full w-full" />
       </div>

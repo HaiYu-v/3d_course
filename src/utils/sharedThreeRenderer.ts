@@ -103,7 +103,7 @@ function renderOneEntry(
   const exactScale =
     liveScale ?? (entry.getScale ? entry.getScale() : canvasRect.width / cssW)
   const scale = Math.max(0.15, exactScale || 1)
-  const renderDpr = Math.min(2.5, dpr * Math.max(1, scale))
+  const renderDpr = Math.min(2, dpr * Math.max(1, scale))
   const pxW = Math.round(cssW * renderDpr)
   const pxH = Math.round(cssH * renderDpr)
 
@@ -124,7 +124,7 @@ function renderOneEntry(
     const tiltXRad = (tiltXDeg * Math.PI) / 180
     const tiltYRad = (tiltYDeg * Math.PI) / 180
     const anchorRect = entry.anchorEl ? entry.anchorEl.getBoundingClientRect() : canvasRect
-    const anchorCssW = entry.anchorEl?.clientWidth || cssW / 1.4
+    const anchorCssW = entry.anchorEl?.clientWidth || cssW / 1.9
     const pxPerUnit = Math.max(40, anchorCssW / CARD_WIDTH_UNITS)
     const localPersp = CSS_PERSPECTIVE_PX
     const camDist = localPersp / pxPerUnit
