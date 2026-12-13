@@ -58,9 +58,9 @@
         class="preserve-3d relative flex w-max flex-col items-center gap-0"
         :style="{ transform: worldPlaneTransform }"
       >
-        <!-- 无限浅色正方形网格地面（完整覆盖 4 章横向漫游范围） -->
+        <!-- 无限浅色正方形网格地面（合理尺寸覆盖 4 章漫游，避免超大 3D 纹理吃满显存） -->
         <div
-          class="grid-floor-bg pointer-events-none absolute -left-[6000px] -top-[2800px] h-[7200px] w-[18000px] transition-opacity duration-300"
+          class="grid-floor-bg pointer-events-none absolute -left-[2400px] -top-[1200px] h-[3600px] w-[9600px] transition-opacity duration-300"
           :class="store.settings.grid ? 'opacity-100' : 'opacity-0'"
           aria-hidden="true"
         ></div>
@@ -702,8 +702,10 @@ function updateAmbientCamera(now: number) {
 
   const pTargetX = store.settings.parallax && store.panelState !== '2d' ? parallax.targetX : 0
   const pTargetY = store.settings.parallax && store.panelState !== '2d' ? parallax.targetY : 0
-  parallax.curX += (pTargetX - parallax.curX) * 0.08
-  parallax.curY += (pTargetY - parallax.curY) * 0.08
+  const dPx = pTargetX - parallax.curX
+  const dPy = pTargetY - parallax.curY
+  parallax.curX = Math.abs(dPx) < 0.001 ? pTargetX : parallax.curX + dPx * 0.08
+  parallax.curY = Math.abs(dPy) < 0.001 ? pTargetY : parallax.curY + dPy * 0.08
 
   const idleMs = now - lastInteractionTime
   const wantsBreath =
@@ -712,48 +714,77 @@ function updateAmbientCamera(now: number) {
     !store.isTransitioning &&
     !isDragging.value
   const targetBlend = wantsBreath ? (idleMs > 600 ? 1 : 0.25) : 0
-  breathBlend += (targetBlend - breathBlend) * 0.04
+  const dBlend = targetBlend - breathBlend
+  breathBlend = Math.abs(dBlend) < 0.001 ? targetBlend : breathBlend + dBlend * 0.04
 
   const t = now * 0.001
-  const bRotX = (Math.sin(t * 0.46) * 0.56 + Math.sin(t * 1.03 + 1.1) * 0.2) * breathBlend
-  const bRotY = (Math.cos(t * 0.37 + 0.5) * 0.68 + Math.sin(t * 0.84 + 2.3) * 0.24) * breathBlend
-  const bTx = (Math.sin(t * 0.31 + 0.8) * 3.6 + Math.cos(t * 0.72) * 1.4) * breathBlend
-  const bTy = (Math.cos(t * 0.41) * 3.0 + Math.sin(t * 0.89 + 1.7) * 1.3) * breathBlend
-  const bTz = (Math.sin(t * 0.54 + 0.4) * 5.8 + Math.cos(t * 0.98) * 2.2) * breathBlend
+  const bRotX = breathBlend > 0 ? (Math.sin(t * 0.46) * 0.56 + Math.sin(t * 1.03 + 1.1) * 0.2) * breathBlend : 0
+  const bRotY = breathBlend > 0 ? (Math.cos(t * 0.37 + 0.5) * 0.68 + Math.sin(t * 0.84 + 2.3) * 0.24) * breathBlend : 0
+  const bTx = breathBlend > 0 ? (Math.sin(t * 0.31 + 0.8) * 3.6 + Math.cos(t * 0.72) * 1.4) * breathBlend : 0
+  const bTy = breathBlend > 0 ? (Math.cos(t * 0.41) * 3.0 + Math.sin(t * 0.89 + 1.7) * 1.3) * breathBlend : 0
+  const bTz = breathBlend > 0 ? (Math.sin(t * 0.54 + 0.4) * 5.8 + Math.cos(t * 0.98) * 2.2) * breathBlend : 0
 
   const finalScale = store.settings.baseScale * store.settings.userScale
   const finalRx = store.settings.tiltX + parallax.curX + bRotX
   const finalRy = store.settings.tiltY + parallax.curY + bRotY
 
-  worldPlaneTransform.value =
+  const nextTransform =
     `translate3d(${(store.pan.x + bTx).toFixed(2)}px, ${(store.pan.y + bTy).toFixed(2)}px, ${bTz.toFixed(2)}px) ` +
     `scale(${finalScale.toFixed(4)}) ` +
     `rotateX(${finalRx.toFixed(2)}deg) ` +
     `rotateY(${finalRy.toFixed(2)}deg)`
 
+  if (nextTransform !== worldPlaneTransform.value) {
+    worldPlaneTransform.value = nextTransform
+  }
+
   cameraRafId = requestAnimationFrame(updateAmbientCamera)
 }
+
+function isCanvasInViewport(canvas: HTMLCanvasElement): boolean {
+  const rect = canvas.getBoundingClientRect()
+  if (rect.width === 0 || rect.height === 0) return false
+  const pad = 160
+  return (
+    rect.right >= -pad &&
+    rect.left <= window.innerWidth + pad &&
+    rect.bottom >= -pad &&
+    rect.top <= window.innerHeight + pad
+  )
+}
+
+let liveCanvasInitialized = false
 
 function renderLiveCanvases(now: number) {
   if (!lastAnimTime) lastAnimTime = now
   const dt = now - lastAnimTime
-  lastAnimTime = now
 
-  if (store.settings.foomAnim) {
-    animElapsed += dt
-    stepFoomParticles(foomParticles)
-    stepHeapObjects(heapObjects)
+  // 节流到 ~30fps；拖拽或镜头平滑过渡时暂停 Canvas 重绘，优先保障 3D 变换帧率
+  if (dt >= 33) {
+    lastAnimTime = now
+    const shouldDraw =
+      !isDragging.value &&
+      !store.isTransitioning &&
+      (store.settings.foomAnim || !liveCanvasInitialized)
+
+    if (shouldDraw) {
+      if (store.settings.foomAnim) {
+        animElapsed += dt
+        stepFoomParticles(foomParticles)
+        stepHeapObjects(heapObjects)
+      }
+      liveCanvasInitialized = true
+      const t = animElapsed * 0.001
+      canvasRegistry.foom.forEach((c) => { if (isCanvasInViewport(c)) drawFoomFrame(c, t, foomParticles) })
+      canvasRegistry.wave.forEach((c) => { if (isCanvasInViewport(c)) drawWaveFrame(c, t) })
+      canvasRegistry.jvmHeap.forEach((c) => { if (isCanvasInViewport(c)) drawJvmHeapFrame(c, t, heapObjects) })
+      canvasRegistry.chmBuckets.forEach((c) => { if (isCanvasInViewport(c)) drawChmBucketsFrame(c, t) })
+      canvasRegistry.lruCache.forEach((c) => { if (isCanvasInViewport(c)) drawLruCacheFrame(c, t) })
+      canvasRegistry.threadPool.forEach((c) => { if (isCanvasInViewport(c)) drawThreadPoolFrame(c, t) })
+      canvasRegistry.virtualThread.forEach((c) => { if (isCanvasInViewport(c)) drawVirtualThreadFrame(c, t) })
+      canvasRegistry.perfWave.forEach((c) => { if (isCanvasInViewport(c)) drawPerfTelemetryFrame(c, t) })
+    }
   }
-
-  const t = animElapsed * 0.001
-  canvasRegistry.foom.forEach((canvas) => drawFoomFrame(canvas, t, foomParticles))
-  canvasRegistry.wave.forEach((canvas) => drawWaveFrame(canvas, t))
-  canvasRegistry.jvmHeap.forEach((canvas) => drawJvmHeapFrame(canvas, t, heapObjects))
-  canvasRegistry.chmBuckets.forEach((canvas) => drawChmBucketsFrame(canvas, t))
-  canvasRegistry.lruCache.forEach((canvas) => drawLruCacheFrame(canvas, t))
-  canvasRegistry.threadPool.forEach((canvas) => drawThreadPoolFrame(canvas, t))
-  canvasRegistry.virtualThread.forEach((canvas) => drawVirtualThreadFrame(canvas, t))
-  canvasRegistry.perfWave.forEach((canvas) => drawPerfTelemetryFrame(canvas, t))
 
   canvasRafId = requestAnimationFrame(renderLiveCanvases)
 }
