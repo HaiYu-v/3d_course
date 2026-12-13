@@ -14,6 +14,16 @@ export interface HostInitPayload {
   nodeKey?: string
 }
 
+export interface DirectorSubtitleStyle {
+  posX: number
+  posY: number
+  fontSizePct: number
+  color: string
+  outlineColor: string
+  outlineWidth: number
+  bold: boolean
+}
+
 export interface DirectorFrameState {
   frame?: number
   timeMs: number
@@ -28,6 +38,7 @@ export interface DirectorFrameState {
   cardAnimTimes?: Record<string, Record<string, number>>
   aspectRatio?: StageAspectRatio
   subtitle?: string
+  subtitleStyle?: DirectorSubtitleStyle
   showGrid?: boolean
   /** 聚焦到指定卡片时由工作台直接按真实 DOM 位置居中（可选，优先于 panX/panY） */
   focusCellId?: string | null

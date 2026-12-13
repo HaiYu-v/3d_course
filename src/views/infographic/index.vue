@@ -198,13 +198,14 @@
       </div>
     </div>
 
-    <!-- 导演字幕叠层（有字幕文案时居中浮现于舞台底部） -->
+    <!-- 导演字幕叠层（按 StoryboardSubtitleModal 同款样式配置渲染） -->
     <div
       v-if="directorSubtitle"
-      class="pointer-events-none absolute inset-x-0 bottom-[6%] z-[55] flex justify-center px-8"
+      class="pointer-events-none absolute inset-0 z-[55] overflow-hidden"
     >
       <div
-        class="max-w-[82%] rounded-2xl bg-black/72 px-6 py-2.5 text-center text-[clamp(14px,2.2vw,28px)] font-bold leading-snug tracking-wide text-white shadow-[0_8px_30px_rgba(0,0,0,0.32)] backdrop-blur-md"
+        class="absolute max-w-[88%] whitespace-pre-line text-center leading-snug tracking-wide"
+        :style="directorSubtitleCss"
       >
         {{ directorSubtitle }}
       </div>
@@ -908,12 +909,40 @@ import {
   saveSchemaToHost,
   setupHostBridge,
   type DirectorFrameState,
+  type DirectorSubtitleStyle,
 } from '@/utils/hostBridge'
 
 const urlParams = new URLSearchParams(window.location.search)
 const isExportMode = urlParams.get('export') === '1'
 const isDirectorMode = isExportMode || urlParams.get('director') === '1'
 const directorSubtitle = ref('')
+const directorSubtitleStyle = ref<DirectorSubtitleStyle>({
+  posX: 50,
+  posY: 86,
+  fontSizePct: 4.2,
+  color: '#FFD83D',
+  outlineColor: '#000000',
+  outlineWidth: 3.2,
+  bold: true,
+})
+const directorSubtitleCss = computed(() => {
+  const st = directorSubtitleStyle.value
+  const sh = stageShellRef.value?.clientHeight || window.innerHeight || 720
+  const pxSize = Math.max(12, Math.round((sh * (st.fontSizePct || 4.2)) / 100))
+  const ow = Math.max(0, st.outlineWidth ?? 3.2)
+  const oc = st.outlineColor || '#000000'
+  return {
+    left: `${st.posX ?? 50}%`,
+    top: `${st.posY ?? 86}%`,
+    transform: 'translate(-50%, -50%)',
+    fontSize: `${pxSize}px`,
+    color: st.color || '#FFD83D',
+    fontWeight: st.bold !== false ? '800' : '500',
+    WebkitTextStroke: ow > 0 ? `${Math.max(1, ow * 0.45).toFixed(1)}px ${oc}` : undefined,
+    paintOrder: 'stroke fill',
+    textShadow: ow > 0 ? `0 2px ${Math.round(ow * 2)}px rgba(0,0,0,0.55)` : undefined,
+  }
+})
 const directorPanMode = ref(false)
 let directorDeterministic = isExportMode
 
@@ -1022,6 +1051,9 @@ function applyDirectorFrame(state: DirectorFrameState) {
   }
 
   directorSubtitle.value = (state.subtitle || '').trim()
+  if (state.subtitleStyle) {
+    directorSubtitleStyle.value = { ...directorSubtitleStyle.value, ...state.subtitleStyle }
+  }
 
   const s = finalScale.toFixed(4)
   const nextTransform =
