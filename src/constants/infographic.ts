@@ -28,7 +28,8 @@ export const DEFAULT_SETTINGS = {
   breathing: true,
   parallax: true,
   grid: true,
-  foomAnim: true
+  foomAnim: true,
+  showAxes: typeof window !== 'undefined' && window.location.search.includes('showAxes=1')
 } as const
 
 /** 4 个章节 × 2 张 3D 卡片 × 2 根立体柱体 = 16 根 Java 性能对比柱 */

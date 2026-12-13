@@ -65,6 +65,27 @@
           aria-hidden="true"
         ></div>
 
+        <!-- 工作台世界中心 XYZ 参考坐标轴（受设置中「显示 XYZ 坐标轴」控制） -->
+        <div
+          v-if="store.settings.showAxes"
+          class="preserve-3d pointer-events-none absolute left-1/2 top-1/2 z-[40]"
+          style="transform: translateZ(4px)"
+          aria-hidden="true"
+        >
+          <div class="absolute left-0 top-[-1.5px] h-[3px] w-[260px] bg-red-500">
+            <span class="absolute -right-12 -top-3 font-mono text-[13px] font-black text-red-600">W+X</span>
+          </div>
+          <div class="absolute bottom-0 left-[-1.5px] h-[260px] w-[3px] bg-green-500">
+            <span class="absolute -left-3 -top-5 font-mono text-[13px] font-black text-green-600">W+Y</span>
+          </div>
+          <div
+            class="absolute left-0 top-[-1.5px] h-[3px] w-[260px] bg-blue-500"
+            style="transform-origin: 0 50%; transform: rotateY(-90deg)"
+          >
+            <span class="absolute -right-12 -top-3 font-mono text-[13px] font-black text-blue-600">W+Z</span>
+          </div>
+        </div>
+
         <!-- 上半区：时间轴上方盒子列表（底边对齐时间轴，按节点 gapGrids 精确控距） -->
         <div class="preserve-3d flex items-end">
           <div

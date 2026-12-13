@@ -1,5 +1,5 @@
 <template>
-  <!-- Three.js 真 3D 卡片：虚线底座贴合 XY 平面，透明 3D 画布沿底边铰链垂直立于画板之上（Z > 0，绝不穿模截断） -->
+  <!-- Three.js 真 3D 卡片：虚线底座贴合 XY 平面，透明 3D 画布沿底边铰链垂直立于画板之上 -->
   <div
     class="pop-stage preserve-3d relative h-full w-full cursor-default"
     data-card-type="stand"
@@ -9,7 +9,36 @@
       class="model-box preserve-3d relative h-full w-full rounded-[18px] bg-[#f8fafc]/45"
       style="border: var(--bw-thin) dashed rgba(148, 163, 184, 0.55); transform: translateZ(2px)"
     >
-      <!-- 铰链固定在底边（50% 100%），顶部适度留出 12% 空间，相机通过 setViewOffset 将 y=0 精确对齐虚线框中心 -->
+      <!-- 工作台 CSS 3D 参考 XYZ 轴（红 +X 向右 150px，绿 +Y 向上 150px，蓝 +Z 垂直画板冲出 150px） -->
+      <div
+        v-if="store.settings.showAxes"
+        class="preserve-3d pointer-events-none absolute left-1/2 top-1/2 z-[30]"
+        style="transform: translateZ(3px)"
+      >
+        <!-- CSS +X（红，向右） -->
+        <div
+          class="absolute left-0 top-[-1px] h-[2px] w-[150px] bg-red-500/80"
+          style="border-top: 2px dashed #dc2626"
+        >
+          <span class="absolute -right-8 -top-2.5 font-mono text-[10px] font-bold text-red-600">+X</span>
+        </div>
+        <!-- CSS +Y（绿，向上） -->
+        <div
+          class="absolute bottom-0 left-[-1px] h-[150px] w-[2px] bg-green-500/80"
+          style="border-left: 2px dashed #16a34a"
+        >
+          <span class="absolute -left-2 -top-4 font-mono text-[10px] font-bold text-green-600">+Y</span>
+        </div>
+        <!-- CSS +Z（蓝，垂直画板向上冲出） -->
+        <div
+          class="absolute left-0 top-[-1px] h-[2px] w-[150px] bg-blue-500/80"
+          style="transform-origin: 0 50%; transform: rotateY(-90deg)"
+        >
+          <span class="absolute -right-7 -top-2.5 font-mono text-[10px] font-bold text-blue-600">+Z</span>
+        </div>
+      </div>
+
+      <!-- 透明 Three.js 立体画布 -->
       <div
         class="pointer-events-none absolute bottom-0 left-0 h-[112%] w-full"
         style="transform-origin: 50% 100%; transform: translateZ(4px) rotateX(var(--stand-angle))"
@@ -60,6 +89,7 @@ function mountScene() {
     canvas: canvasRef.value,
     code,
     getTiltX: () => store.settings.tiltX,
+    getShowAxes: () => store.settings.showAxes,
     onError: (msg) => {
       errorMsg.value = msg
     },

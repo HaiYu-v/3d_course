@@ -132,6 +132,10 @@
           <span>实录动效运行</span>
           <a-switch v-model:checked="store.settings.foomAnim" size="small" />
         </div>
+        <div class="flex items-center justify-between py-1 text-[11.5px] font-semibold">
+          <span>显示 XYZ 坐标轴</span>
+          <a-switch v-model:checked="store.settings.showAxes" size="small" />
+        </div>
       </div>
 
       <!-- 快捷键说明小字 -->

@@ -134,6 +134,7 @@ export interface InfographicSettings {
   parallax: boolean
   grid: boolean
   foomAnim: boolean
+  showAxes: boolean
 }
 
 export interface PanState {

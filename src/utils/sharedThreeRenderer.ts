@@ -5,6 +5,7 @@ export interface ThreeCardRegistration {
   canvas: HTMLCanvasElement
   code: string
   getTiltX?: () => number
+  getShowAxes?: () => boolean
   onError?: (msg: string) => void
 }
 
@@ -14,9 +15,12 @@ interface ActiveThreeEntry {
   ctx2d: CanvasRenderingContext2D | null
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
+  axesHelper: THREE.Group
   updateFn: ((t: number, dt: number) => void) | null
   getTiltX?: () => number
+  getShowAxes?: () => boolean
   lastTiltX: number
+  lastShowAxes: boolean
   elapsed: number
 }
 
@@ -109,26 +113,34 @@ function renderOneEntry(entry: ActiveThreeEntry, dt: number) {
     const localPersp = CSS_PERSPECTIVE_PX / scale
     const camDist = localPersp / PX_PER_UNIT
 
-    // 计算卡片中心相对工作台视口正中心的局部水平偏移（决定灭点左右位置）
-    const localDx = (rect.left + rect.width / 2 - window.innerWidth / 2) / scale
+    // 卡片中心（虚线底座中心在 canvas 上距底边 targetBottomRatio）的屏幕坐标
+    const targetBottomRatio = (0.5 * Math.cos(tiltRad)) / CANVAS_HEIGHT_RATIO
+    const originScreenX = rect.left + rect.width * 0.5
+    const originScreenY = rect.top + rect.height * (1 - targetBottomRatio)
+
+    // 相对工作台视口正中心的局部像素偏移
+    const localDx = (originScreenX - window.innerWidth / 2) / scale
+    const localDy = (originScreenY - window.innerHeight / 2) / scale
     const vx = -localDx / PX_PER_UNIT
+    const vy = localDy / PX_PER_UNIT
 
     const fovRad = 2 * Math.atan(cssH / (2 * localPersp))
     entry.camera.fov = (fovRad * 180) / Math.PI
     entry.camera.aspect = cssW / cssH
-    entry.camera.position.set(
-      vx,
-      -camDist * Math.sin(tiltRad),
-      camDist * Math.cos(tiltRad),
-    )
-    entry.camera.up.set(0, Math.cos(tiltRad), Math.sin(tiltRad))
-    entry.camera.lookAt(vx, 0, 0)
 
-    // 水平离轴补偿 localDx（把卡片原点拉回画布正中，同时保持灭点在视口正中）
-    // 垂直离轴补偿：画布高度为虚线底座的 1.12 倍，将 XY 原点对齐虚线底座投影中心
-    const targetBottomRatio = (0.5 * Math.cos(tiltRad)) / CANVAS_HEIGHT_RATIO
+    // 将屏幕正中心相机 (vx, vy, camDist) 绕 X 轴转到画板 XY+Z 局部坐标系，视线严格垂直于屏幕
+    const cosT = Math.cos(tiltRad)
+    const sinT = Math.sin(tiltRad)
+    const camX = vx
+    const camY = vy * cosT - camDist * sinT
+    const camZ = vy * sinT + camDist * cosT
+    entry.camera.position.set(camX, camY, camZ)
+    entry.camera.up.set(0, cosT, sinT)
+    entry.camera.lookAt(camX, camY + sinT, camZ - cosT)
+
+    // 离轴投影补偿：将卡片原点 (0,0,0) 精准钉在画布的 (0.5, 1 - targetBottomRatio) 处
     const offsetX = localDx * dpr
-    const offsetY = -(0.5 - targetBottomRatio) * pxH
+    const offsetY = (localDy - (0.5 - targetBottomRatio) * cssH) * dpr
     entry.camera.setViewOffset(pxW, pxH, offsetX, offsetY, pxW, pxH)
     entry.lastTiltX = tiltDeg
   } else {
@@ -136,6 +148,9 @@ function renderOneEntry(entry: ActiveThreeEntry, dt: number) {
     entry.camera.clearViewOffset()
     entry.camera.updateProjectionMatrix()
   }
+
+  entry.axesHelper.visible = Boolean(entry.getShowAxes?.())
+  entry.lastShowAxes = entry.axesHelper.visible
 
   entry.elapsed += dt
   if (entry.updateFn) {
@@ -165,8 +180,9 @@ function tick(now: number) {
   for (const entry of entries.values()) {
     if (!isNearViewport(entry.canvas)) continue
     const curTilt = entry.getTiltX ? entry.getTiltX() : 28
-    // 倾角变化时 60fps 零延迟立即重绘，彻底消除滚轮切倾角时的虚影
-    if (curTilt !== entry.lastTiltX || need30Fps) {
+    const curAxes = Boolean(entry.getShowAxes?.())
+    // 倾角或坐标轴开关变化时 60fps 零延迟立即重绘
+    if (curTilt !== entry.lastTiltX || curAxes !== entry.lastShowAxes || need30Fps) {
       renderOneEntry(entry, need30Fps ? dtSec : 0)
     }
   }
@@ -197,6 +213,27 @@ export function registerThreeCard(reg: ThreeCardRegistration): () => void {
   const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.55)
   fillLight.position.set(-6, 5, 6)
   scene.add(hemi, keyLight, fillLight)
+
+  // Three.js 局部 XYZ 坐标轴（长度 1.2 units = 150px，与 CSS 3D 轴 1:1 等长：红+X、绿+Y、蓝+Z）
+  const axesHelper = new THREE.Group()
+  const axisLen = 1.2
+  const makeAxis = (dir: [number, number, number], color: number) => {
+    const geom = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(dir[0] * axisLen, dir[1] * axisLen, dir[2] * axisLen),
+    ])
+    const mat = new THREE.LineBasicMaterial({ color, depthTest: false })
+    const line = new THREE.Line(geom, mat)
+    line.renderOrder = 999
+    return line
+  }
+  axesHelper.add(
+    makeAxis([1, 0, 0], 0xef4444),
+    makeAxis([0, 1, 0], 0x22c55e),
+    makeAxis([0, 0, 1], 0x3b82f6),
+  )
+  axesHelper.visible = Boolean(reg.getShowAxes?.())
+  scene.add(axesHelper)
 
   let updateFn: ((t: number, dt: number) => void) | null = null
   try {
@@ -231,9 +268,12 @@ export function registerThreeCard(reg: ThreeCardRegistration): () => void {
     ctx2d: reg.canvas.getContext('2d'),
     scene,
     camera,
+    axesHelper,
     updateFn,
     getTiltX: reg.getTiltX,
+    getShowAxes: reg.getShowAxes,
     lastTiltX: -1,
+    lastShowAxes: false,
     elapsed: 0,
   }
   entries.set(reg.id, entry)
