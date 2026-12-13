@@ -33,13 +33,13 @@
     {
       "key": "stage",
       "title": "3D 信息图工作台",
-      "description": "在弹窗中交互式预览和编辑 3D 透视信息图，并可将编辑结果回写画布",
+      "description": "直接在画布工作区中交互式渲染和编辑 3D 透视信息图，并可将编辑结果回写节点",
       "category": "transform",
-      "width": 270,
+      "width": 680,
       "runner": "passthrough",
       "uiView": {
-        "mode": "modal",
-        "buttonLabel": "打开 3D 工作台"
+        "mode": "inline",
+        "height": 420
       },
       "inputs": [
         { "id": "schema", "label": "场景 JSON", "type": "TEXT", "optional": true }
