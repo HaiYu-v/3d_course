@@ -14,6 +14,7 @@ import SceneSpringFlow from '../components/SceneSpringFlow.vue'
 import SceneSpringBean from '../components/SceneSpringBean.vue'
 import Card3DPillars from '../components/Card3DPillars.vue'
 import Card3DCustomCss from '../components/Card3DCustomCss.vue'
+import Card3DThree from '../components/Card3DThree.vue'
 import WebCardMotionCanvas from '../components/WebCardMotionCanvas.vue'
 import SlotTitle from '../components/slots/SlotTitle.vue'
 import SlotConclusion from '../components/slots/SlotConclusion.vue'
@@ -35,6 +36,7 @@ export const CARD_COMPONENT_REGISTRY: Record<string, Component> = {
   SceneSpringBean,
   Card3DPillars,
   Card3DCustomCss,
+  Card3DThree,
   WebCardMotionCanvas
 }
 
