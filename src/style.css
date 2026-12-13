@@ -121,19 +121,13 @@ body,
 }
 
 .card-frame-light {
-  border: var(--bw-card) solid rgba(30, 32, 38, 0.68);
-  box-shadow:
-    0 0 0 1px rgba(30, 32, 38, 0.08),
-    0 0 2.5px rgba(30, 32, 38, 0.14),
-    0 6px 18px rgba(0, 0, 0, 0.06);
+  border: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.06);
 }
 
 .card-frame-dark {
-  border: var(--bw-card) solid rgba(28, 25, 23, 0.78);
-  box-shadow:
-    0 0 0 1px rgba(28, 25, 23, 0.14),
-    0 0 3px rgba(28, 25, 23, 0.22),
-    0 8px 22px rgba(0, 0, 0, 0.15);
+  border: none;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.12);
 }
 
 /* 卡片铰链立起与悬浮交互 */
