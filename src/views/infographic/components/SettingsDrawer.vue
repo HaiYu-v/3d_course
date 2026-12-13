@@ -35,7 +35,7 @@
       <!-- 表单头部 -->
       <div class="mb-3 flex items-center justify-between border-b border-dashed border-[#e4e4e7] pb-2.5">
         <span class="text-[13px] font-extrabold text-ink-dark">场景与数据设置</span>
-        <a-tag color="success" class="m-0 rounded-full border-0 font-mono text-[10px] font-bold">16:9</a-tag>
+        <a-tag color="success" class="m-0 rounded-full border-0 font-mono text-[10px] font-bold">4 CHAPTERS</a-tag>
       </div>
 
       <!-- 分组 1：3D 视角与交互 -->
@@ -145,6 +145,11 @@
           完成
         </a-button>
       </div>
+
+      <!-- 快捷键说明小字 -->
+      <p class="mb-0 mt-2.5 text-center text-[10px] leading-relaxed text-ink-muted/80">
+        拖拽画布 / 方向键 移动 · Ctrl 或 左键+滚轮 缩放 · R 归位 · ESC 退出 2D
+      </p>
     </div>
   </aside>
 </template>
@@ -171,10 +176,22 @@ const scalePercent = computed(() => Math.round(store.settings.userScale * 100))
 
 function formatPillarTitle(code: string): string {
   const map: Record<string, string> = {
-    OPENAI_CODE: 'OpenAI 代码',
-    OPENAI_AESTHETIC: 'OpenAI 审美',
-    CLAUDE_CODE: 'Claude 代码',
-    CLAUDE_AESTHETIC: 'Claude 审美'
+    JIT_INTERP: 'JIT 解释执行',
+    JIT_C2: 'JIT C2 优化',
+    GC_G1: 'G1 吞吐量',
+    GC_ZGC: 'ZGC 低延迟',
+    LIST_LINKED: 'LinkedList',
+    LIST_ARRAY: 'ArrayList',
+    MAP_HASHTABLE: 'Hashtable',
+    MAP_CHM: 'CHM 1.8',
+    LOCK_MUTEX: '重量级锁',
+    LOCK_CAS: '无锁 CAS',
+    QUEUE_BQ: '阻塞队列',
+    QUEUE_DISRUPTOR: 'Disruptor',
+    THREAD_OS: '平台线程',
+    THREAD_VIRTUAL: '虚拟线程',
+    IO_BIO: '传统阻塞 IO',
+    IO_LOOM_ZGC: 'Loom + ZGC'
   }
   return map[code] ?? code
 }

@@ -53,9 +53,6 @@
       @reset-all="handleResetAll"
     />
 
-    <!-- 左下角：画布漫游提示与快捷归位 -->
-    <PanHud :hidden="store.panelState === '2d'" @reset-pan="handleResetPan" />
-
     <!-- 中央：3D 透视视口 -->
     <main
       ref="viewportRef"
@@ -211,7 +208,6 @@ import {
 import BoardCell from './components/BoardCell.vue'
 import BoardSection from './components/BoardSection.vue'
 import CellSlotRenderer from './components/CellSlotRenderer.vue'
-import PanHud from './components/PanHud.vue'
 import SettingsDrawer from './components/SettingsDrawer.vue'
 import Stage2DOverlay from './components/Stage2DOverlay.vue'
 
