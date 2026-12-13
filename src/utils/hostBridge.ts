@@ -64,12 +64,13 @@ export function setupHostBridge(onInit: (payload: HostInitPayload) => void): () 
   }
 }
 
-/** 将当前 3D 场景 Schema 回写到 CreateFlow 画布节点 */
-export function saveSchemaToHost(schema: WorkbenchSceneSchema): void {
+/** 将当前 3D 场景 Schema 自动回写到 CreateFlow 画布节点 */
+export function saveSchemaToHost(schema: WorkbenchSceneSchema, silent = true): void {
   if (!isEmbeddedInHost()) return
   window.parent.postMessage(
     {
       type: 'cf:save',
+      silent,
       schema,
       outputs: {
         schema: JSON.stringify(schema, null, 2),

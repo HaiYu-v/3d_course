@@ -5,17 +5,6 @@
     class="stage-shell relative overflow-hidden bg-floor"
     :style="stageCssVars"
   >
-    <!-- 宿主插件模式：左上角回写画布按钮 -->
-    <div
-      v-if="embeddedInHost"
-      class="pointer-events-auto absolute left-4 top-4 z-[45] flex items-center gap-2"
-      @click.stop
-    >
-      <a-button type="primary" shape="round" size="small" @click="handleSaveToHost">
-        保存到画布节点
-      </a-button>
-    </div>
-
     <!-- 顶部居中：4 章快捷镜头导航栏（Ant Design Button 胶囊组，丝滑平滑漫游至目标章节） -->
     <nav
       class="chapter-nav-bar pointer-events-none absolute inset-x-0 top-4 z-[42] flex justify-center transition-opacity duration-200"
@@ -185,7 +174,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { BOARD_WIDTH_PX, DEFAULT_NODE_GAP_GRIDS, GRID_CELL_PX, PAN_DEFAULT } from '@/constants/infographic'
 import { scoreToPillarHeight, useInfographicStore } from '@/store/modules/infographic'
 import type { CanvasAnimationType } from '@/types/infographic'
@@ -773,16 +762,38 @@ import { isEmbeddedInHost, saveSchemaToHost, setupHostBridge } from '@/utils/hos
 
 const embeddedInHost = isEmbeddedInHost()
 let disposeHostBridge: (() => void) | null = null
+let syncingFromHost = false
+let autoSaveTimer: number | null = null
 
-function handleSaveToHost() {
-  saveSchemaToHost(store.sceneData)
+function scheduleAutoSaveToHost() {
+  if (!embeddedInHost || syncingFromHost) return
+  if (autoSaveTimer !== null) window.clearTimeout(autoSaveTimer)
+  autoSaveTimer = window.setTimeout(() => {
+    autoSaveTimer = null
+    saveSchemaToHost(store.sceneData, true)
+  }, 400)
 }
+
+watch(
+  () => store.sceneData,
+  () => {
+    scheduleAutoSaveToHost()
+  },
+  { deep: true },
+)
 
 onMounted(() => {
   disposeHostBridge = setupHostBridge(({ schema }) => {
     if (schema) {
+      syncingFromHost = true
       store.setSceneData(schema)
-      nextTick(() => panToNode(0, false))
+      nextTick(() => {
+        syncingFromHost = false
+        panToNode(0, false)
+      })
+    } else if (embeddedInHost) {
+      // 无上游输入时，把当前默认场景同步一次给画布节点
+      saveSchemaToHost(store.sceneData, true)
     }
   })
   updateBaseScale()
@@ -804,6 +815,10 @@ onMounted(() => {
 onBeforeUnmount(() => {
   disposeHostBridge?.()
   disposeHostBridge = null
+  if (autoSaveTimer !== null) {
+    window.clearTimeout(autoSaveTimer)
+    autoSaveTimer = null
+  }
   window.removeEventListener('resize', updateBaseScale)
   window.removeEventListener('pointerdown', handleWindowPointerDown, true)
   window.removeEventListener('pointerup', handleWindowPointerUp, true)
