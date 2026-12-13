@@ -66,6 +66,7 @@ import { useInfographicStore } from '@/store/modules/infographic'
 import { registerThreeCard } from '@/utils/sharedThreeRenderer'
 
 const props = defineProps<{
+  cellId?: string
   title?: string
   code?: string
 }>()
@@ -88,6 +89,7 @@ function mountScene() {
   }
   cleanup = registerThreeCard({
     id: instanceId,
+    cellId: props.cellId,
     canvas: canvasRef.value,
     anchorEl: boxRef.value,
     code,

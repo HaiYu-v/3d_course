@@ -2,6 +2,7 @@ import * as THREE from 'three'
 
 export interface ThreeCardRegistration {
   id: string
+  cellId?: string
   canvas: HTMLCanvasElement
   anchorEl?: HTMLElement | null
   code: string
@@ -206,6 +207,16 @@ function buildTransformSignature(
   return `${liveTiltX.toFixed(3)}|${liveTiltY.toFixed(3)}|${liveScale.toFixed(4)}|${ax}|${Math.round(r.left * 2)}|${Math.round(r.top * 2)}|${Math.round(r.width * 2)}|${Math.round(r.height * 2)}`
 }
 
+function ensureEntryCellId(entry: ActiveThreeEntry): string {
+  if (!entry.cellId) {
+    entry.cellId =
+      (entry.anchorEl?.closest('[data-cell-id]') as HTMLElement | null)?.dataset.cellId ||
+      (entry.canvas.closest('[data-cell-id]') as HTMLElement | null)?.dataset.cellId ||
+      ''
+  }
+  return entry.cellId
+}
+
 /** 由工作台主循环 updateAmbientCamera 在同一帧同步驱动，实现鼠标视差/呼吸/倾角/缩放 0 帧延迟 */
 export function renderAllThreeCardsFrame(
   now: number,
@@ -226,12 +237,13 @@ export function renderAllThreeCardsFrame(
 
   for (const entry of entries.values()) {
     if (!isNearViewport(entry.canvas)) continue
+    const cid = ensureEntryCellId(entry)
     const isControlled = Boolean(
-      entry.cellId && Object.prototype.hasOwnProperty.call(controlledCardTimes, entry.cellId),
+      cid && Object.prototype.hasOwnProperty.call(controlledCardTimes, cid),
     )
     const sig = buildTransformSignature(entry, liveTiltX, liveTiltY, liveScale)
     if (isControlled) {
-      const targetSec = Math.max(0, controlledCardTimes[entry.cellId]!)
+      const targetSec = Math.max(0, controlledCardTimes[cid]!)
       if (sig !== entry.lastTransformSig || Math.abs(entry.elapsed - targetSec) > 0.0005) {
         entry.elapsed = targetSec
         entry.lastTransformSig = sig
@@ -260,10 +272,11 @@ export function seekAllThreeCardsFrame(
 
   for (const entry of entries.values()) {
     if (!isNearViewport(entry.canvas)) continue
+    const cid = ensureEntryCellId(entry)
     const hasOverride = Boolean(
-      cardTimes && entry.cellId && typeof cardTimes[entry.cellId] === 'number',
+      cardTimes && cid && typeof cardTimes[cid] === 'number',
     )
-    const overrideSec = hasOverride ? cardTimes![entry.cellId]! : timeSec
+    const overrideSec = hasOverride ? cardTimes![cid]! : timeSec
     entry.elapsed = Math.max(0, overrideSec)
     entry.lastTransformSig = buildTransformSignature(entry, liveTiltX, liveTiltY, liveScale)
     renderOneEntry(entry, -1, liveTiltX, liveTiltY, liveScale)
@@ -337,6 +350,7 @@ export function registerThreeCard(reg: ThreeCardRegistration): () => void {
   }
 
   const resolvedCellId =
+    reg.cellId ||
     (reg.anchorEl?.closest('[data-cell-id]') as HTMLElement | null)?.dataset.cellId ||
     (reg.canvas.closest('[data-cell-id]') as HTMLElement | null)?.dataset.cellId ||
     ''

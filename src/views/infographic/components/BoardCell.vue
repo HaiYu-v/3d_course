@@ -128,12 +128,14 @@ const mergedCardProps = computed(() => {
   if (props.cell.kind === '3d') {
     return {
       ...base,
+      cellId: props.cell.id,
       pillars: props.pillars,
       animatedHeights: props.animatedHeights
     }
   }
   return {
     ...base,
+    cellId: props.cell.id,
     registerCanvas: props.registerCanvas,
     unregisterCanvas: props.unregisterCanvas
   }
