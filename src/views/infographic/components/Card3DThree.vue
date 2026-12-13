@@ -9,9 +9,9 @@
       class="model-box preserve-3d relative h-full w-full rounded-[18px] bg-[#f8fafc]/45"
       style="border: var(--bw-thin) dashed rgba(148, 163, 184, 0.55); transform: translateZ(2px)"
     >
-      <!-- 铰链固定在底边（50% 100%），整张画布 100% 位于画板 Z > 0 上方，避免下半截穿进白板被切掉 -->
+      <!-- 铰链固定在底边（50% 100%），整张画布 100% 位于画板 Z > 0 上方；顶部多留 25% 供 3D 物体出框，相机通过 setViewOffset 将 y=0 精确对齐虚线框中心 -->
       <div
-        class="pointer-events-none absolute bottom-0 left-0 h-[106%] w-full"
+        class="pointer-events-none absolute bottom-0 left-0 h-[125%] w-full"
         style="transform-origin: 50% 100%; transform: translateZ(4px) rotateX(var(--stand-angle))"
       >
         <canvas ref="canvasRef" class="h-full w-full" />

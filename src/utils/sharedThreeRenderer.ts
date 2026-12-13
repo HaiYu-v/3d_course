@@ -96,20 +96,28 @@ function renderOneEntry(entry: ActiveThreeEntry, dt: number) {
   entry.camera.aspect = cssW / cssH
   entry.camera.updateProjectionMatrix()
 
-  // 相机真实俯视角 = 90° - tiltX（tiltX=0° 时接近正上方俯视，tiltX=50° 时低角度斜视凸显立体高度）
+  // 相机真实俯视角精确等于 90° - tiltX，并通过离轴投影 setViewOffset 将 Three.js 地面原点 (0,0,0) 像素级对齐到 CSS 虚线框中心
   if (!entry.camera.userData?.customCamera && entry.getTiltX) {
     const tiltDeg = entry.getTiltX()
+    const tiltRad = (tiltDeg * Math.PI) / 180
     const radius = entry.baseCamPos.length() || 7.0
     const azim = Math.atan2(entry.baseCamPos.x, entry.baseCamPos.z)
-    const elevDeg = Math.max(22, Math.min(84, 90 - tiltDeg))
+    const elevDeg = Math.max(20, Math.min(89.8, 90 - tiltDeg))
     const elev = (elevDeg * Math.PI) / 180
     const horiz = Math.cos(elev) * radius
     entry.camera.position.set(
       Math.sin(azim) * horiz,
-      entry.baseCamLookAt.y + Math.sin(elev) * radius,
+      Math.sin(elev) * radius,
       Math.cos(azim) * horiz,
     )
-    entry.camera.lookAt(entry.baseCamLookAt)
+    entry.camera.lookAt(0, 0, 0)
+
+    // 画布高度是虚线框的 1.25 倍，虚线框中心距底边为 0.5 * cos(tiltX) / 1.25
+    const targetBottomRatio = (0.5 * Math.cos(tiltRad)) / 1.25
+    const offsetY = -(0.5 - targetBottomRatio) * pxH
+    entry.camera.setViewOffset(pxW, pxH, 0, offsetY, pxW, pxH)
+  } else {
+    entry.camera.clearViewOffset()
   }
 
   entry.elapsed += dt
@@ -156,9 +164,9 @@ export function registerThreeCard(reg: ThreeCardRegistration): () => void {
   unregisterThreeCard(reg.id)
 
   const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 100)
-  camera.position.set(0, 6.2, 3.3)
-  camera.lookAt(0, 0.75, 0)
+  const camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.1, 100)
+  camera.position.set(0, 6.6, 3.5)
+  camera.lookAt(0, 0, 0)
 
   // 预置三点摄影棚灯光，让 AI 无需重复配置基础照明
   const hemi = new THREE.HemisphereLight(0xf8fafc, 0x334155, 0.9)
@@ -196,7 +204,7 @@ export function registerThreeCard(reg: ThreeCardRegistration): () => void {
   }
 
   const baseCamPos = camera.position.clone()
-  const baseCamLookAt = new THREE.Vector3(0, 0.75, 0)
+  const baseCamLookAt = new THREE.Vector3(0, 0, 0)
   const entry: ActiveThreeEntry = {
     id: reg.id,
     canvas: reg.canvas,
