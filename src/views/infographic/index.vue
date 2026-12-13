@@ -433,7 +433,9 @@ function panToNode(index: number, smooth = true) {
   panAnimRafId = requestAnimationFrame(step)
 }
 
-function updateBaseScale() {
+let lastDirectorFrame: DirectorFrameState | null = null
+
+function updateBaseScale(skipReapply = false) {
   const sw = stageShellRef.value?.clientWidth || window.innerWidth
   const sh = stageShellRef.value?.clientHeight || window.innerHeight
   const hasBothBoards = store.sceneData.timelineNodes.some((n) => n.topBoard && n.bottomBoard)
@@ -445,6 +447,13 @@ function updateBaseScale() {
   store.setBaseScale(Math.min(scaleW, scaleH))
   cellRefs.forEach((c) => c.syncScale())
   stage2DRef.value?.syncScale()
+  if (isDirectorMode && !skipReapply && lastDirectorFrame) {
+    applyDirectorFrame(lastDirectorFrame)
+  }
+}
+
+function handleWindowResize() {
+  updateBaseScale(false)
 }
 
 function easeInOutCubic(t: number): number {
@@ -960,19 +969,23 @@ let directorDeterministic = isExportMode
 function computeCellLocalOffset(cellId: string): { dx: number; dy: number } | null {
   const worldEl = worldPlaneRef.value
   const cellComp = cellRefs.get(cellId)
-  const cellEl = cellComp?.$el as HTMLElement | undefined
-  if (!worldEl || !cellEl) return null
+  const targetEl = (cellComp?.getCardElement() || cellComp?.$el) as HTMLElement | undefined
+  if (!worldEl || !targetEl) return null
 
   let x = 0
   let y = 0
-  let cur: HTMLElement | null = cellEl
+  let cur: HTMLElement | null = targetEl
   while (cur && cur !== worldEl) {
     x += cur.offsetLeft
     y += cur.offsetTop
-    cur = cur.offsetParent as HTMLElement | null
+    const parent = cur.offsetParent as HTMLElement | null
+    if (!parent) break
+    x += parent.clientLeft
+    y += parent.clientTop
+    cur = parent
   }
-  const cellCenterX = x + cellEl.offsetWidth / 2
-  const cellCenterY = y + cellEl.offsetHeight / 2
+  const cellCenterX = x + targetEl.offsetWidth / 2
+  const cellCenterY = y + targetEl.offsetHeight / 2
   const worldCenterX = worldEl.offsetWidth / 2
   const worldCenterY = worldEl.offsetHeight / 2
   return {
@@ -981,8 +994,68 @@ function computeCellLocalOffset(cellId: string): { dx: number; dy: number } | nu
   }
 }
 
+/** 读取 .viewport-3d 的真实 perspective 与 perspective-origin（相对视口正中心） */
+function getViewportPerspective(): { d: number; px: number; py: number } {
+  const vp = viewportRef.value
+  const w = vp?.clientWidth || stageShellRef.value?.clientWidth || window.innerWidth || 1280
+  const h = vp?.clientHeight || stageShellRef.value?.clientHeight || window.innerHeight || 720
+  let d = 1450
+  let ox = w / 2
+  let oy = h * 0.42
+  if (vp) {
+    const cs = window.getComputedStyle(vp)
+    const parsedD = parseFloat(cs.perspective)
+    if (Number.isFinite(parsedD) && parsedD > 0) d = parsedD
+    const parts = (cs.perspectiveOrigin || '').trim().split(/\s+/)
+    if (parts.length >= 2) {
+      const parsedX = parseFloat(parts[0])
+      const parsedY = parseFloat(parts[1])
+      if (Number.isFinite(parsedX)) ox = parsedX
+      if (Number.isFinite(parsedY)) oy = parsedY
+    }
+  }
+  return { d, px: ox - w / 2, py: oy - h / 2 }
+}
+
+/**
+ * 精确反解让指定卡片中心投影到视口正中心 (0, 0) 所需的 (panX, panY)：
+ * 完整考虑 CSS transform 顺序 translate3d -> scale3d -> rotateX -> rotateY
+ * 以及 .viewport-3d 的 perspective + perspective-origin (50% 42%) 透视偏移。
+ */
+function computeCellCenterPan(
+  cellId: string,
+  userScale: number,
+  tiltXDeg: number,
+  tiltYDeg: number,
+): { panX: number; panY: number } | null {
+  const off = computeCellLocalOffset(cellId)
+  if (!off) return null
+  const clampedTiltX = Math.min(50, Math.max(0, Number(tiltXDeg) || 0))
+  const rx = (clampedTiltX * Math.PI) / 180
+  const ry = ((Number(tiltYDeg) || 0) * Math.PI) / 180
+  const s = store.settings.baseScale * userScale
+
+  // 先 rotateY(ry) 再 rotateX(rx) 作用于平面点 (dx, dy, 0)
+  const cosRy = Math.cos(ry)
+  const sinRy = Math.sin(ry)
+  const cosRx = Math.cos(rx)
+  const sinRx = Math.sin(rx)
+
+  const x2 = off.dx * cosRy
+  const y2 = off.dy * cosRx + off.dx * sinRy * sinRx
+  const z2 = off.dy * sinRx - off.dx * sinRy * cosRx
+
+  const Z = s * z2
+  const { d, px, py } = getViewportPerspective()
+  return {
+    panX: -s * x2 + px * (Z / d),
+    panY: -s * y2 + py * (Z / d),
+  }
+}
+
 /** 确定性应用一帧导演时间轴状态（供 iframe 实时预览与无头 Chrome 逐帧导出共用） */
 function applyDirectorFrame(state: DirectorFrameState) {
+  lastDirectorFrame = state
   cancelPanAnim()
   directorDeterministic = Boolean(state.deterministic || isExportMode)
   if (directorDeterministic) {
@@ -991,26 +1064,42 @@ function applyDirectorFrame(state: DirectorFrameState) {
   }
   if (state.aspectRatio && store.settings.aspectRatio !== state.aspectRatio) {
     store.settings.aspectRatio = state.aspectRatio
-    updateBaseScale()
+    updateBaseScale(true)
   }
   if (typeof state.showGrid === 'boolean') {
     store.settings.grid = state.showGrid
   }
 
   const clampedTiltX = Math.min(50, Math.max(0, Number(state.tiltX) || 0))
+  const tiltYVal = Number(state.tiltY) || 0
   store.settings.tiltX = clampedTiltX
-  store.settings.tiltY = Number(state.tiltY) || 0
+  store.settings.tiltY = tiltYVal
   store.setUserScale(state.userScale)
 
   const finalScale = store.settings.baseScale * store.settings.userScale
-  const tiltCos = Math.cos((clampedTiltX * Math.PI) / 180)
   let panX = state.panX
   let panY = state.panY
-  if (state.focusCellId) {
-    const off = computeCellLocalOffset(state.focusCellId)
-    if (off) {
-      panX = -off.dx * finalScale
-      panY = -off.dy * finalScale * tiltCos
+  if (state.cameraTransition) {
+    const { from, to, progress } = state.cameraTransition
+    const fromPan = from.cellId
+      ? computeCellCenterPan(from.cellId, from.userScale, from.tiltX, from.tiltY) ?? {
+          panX: from.panX,
+          panY: from.panY,
+        }
+      : { panX: from.panX, panY: from.panY }
+    const toPan = to.cellId
+      ? computeCellCenterPan(to.cellId, to.userScale, to.tiltX, to.tiltY) ?? {
+          panX: to.panX,
+          panY: to.panY,
+        }
+      : { panX: to.panX, panY: to.panY }
+    panX = fromPan.panX + (toPan.panX - fromPan.panX) * progress
+    panY = fromPan.panY + (toPan.panY - fromPan.panY) * progress
+  } else if (state.focusCellId) {
+    const centered = computeCellCenterPan(state.focusCellId, store.settings.userScale, clampedTiltX, tiltYVal)
+    if (centered) {
+      panX = centered.panX
+      panY = centered.panY
     }
   }
   store.setPan(panX, panY)
@@ -1170,17 +1259,17 @@ onMounted(() => {
         directorDeterministic = false
       }
     },
-    onDirectorGetCamera: (requestId, focusCellId, targetScale) => {
+    onDirectorGetCamera: (requestId, focusCellId, targetScale, targetTiltX, targetTiltY) => {
       const useScale = typeof targetScale === 'number' && targetScale > 0 ? targetScale : store.settings.userScale
+      const useTiltX = typeof targetTiltX === 'number' ? targetTiltX : store.settings.tiltX
+      const useTiltY = typeof targetTiltY === 'number' ? targetTiltY : store.settings.tiltY
       let panX = store.pan.x
       let panY = store.pan.y
       if (focusCellId) {
-        const off = computeCellLocalOffset(focusCellId)
-        if (off) {
-          const finalScale = store.settings.baseScale * useScale
-          const tiltCos = Math.cos((store.settings.tiltX * Math.PI) / 180)
-          panX = -off.dx * finalScale
-          panY = -off.dy * finalScale * tiltCos
+        const centered = computeCellCenterPan(focusCellId, useScale, useTiltX, useTiltY)
+        if (centered) {
+          panX = centered.panX
+          panY = centered.panY
         }
       }
       postDirectorCameraToHost({
@@ -1188,8 +1277,8 @@ onMounted(() => {
         panX: Math.round(panX * 10) / 10,
         panY: Math.round(panY * 10) / 10,
         userScale: Math.round(useScale * 1000) / 1000,
-        tiltX: Math.round(store.settings.tiltX * 10) / 10,
-        tiltY: Math.round(store.settings.tiltY * 10) / 10,
+        tiltX: Math.round(useTiltX * 10) / 10,
+        tiltY: Math.round(useTiltY * 10) / 10,
         standCellId: store.panelState === 'stood' ? store.activeCellId : null,
       })
     },
@@ -1211,7 +1300,7 @@ onMounted(() => {
   win.__directorReady = true
   updateBaseScale()
   panToNode(0, false)
-  window.addEventListener('resize', updateBaseScale)
+  window.addEventListener('resize', handleWindowResize)
   window.addEventListener('pointerdown', handleWindowPointerDown, true)
   window.addEventListener('pointerup', handleWindowPointerUp, true)
   window.addEventListener('pointermove', handleWindowPointerMove)
@@ -1232,7 +1321,7 @@ onBeforeUnmount(() => {
     window.clearTimeout(autoSaveTimer)
     autoSaveTimer = null
   }
-  window.removeEventListener('resize', updateBaseScale)
+  window.removeEventListener('resize', handleWindowResize)
   window.removeEventListener('pointerdown', handleWindowPointerDown, true)
   window.removeEventListener('pointerup', handleWindowPointerUp, true)
   window.removeEventListener('pointermove', handleWindowPointerMove)

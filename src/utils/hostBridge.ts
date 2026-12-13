@@ -24,6 +24,21 @@ export interface DirectorSubtitleStyle {
   bold: boolean
 }
 
+export interface DirectorCameraAnchor {
+  cellId: string | null
+  panX: number
+  panY: number
+  userScale: number
+  tiltX: number
+  tiltY: number
+}
+
+export interface DirectorCameraTransition {
+  from: DirectorCameraAnchor
+  to: DirectorCameraAnchor
+  progress: number
+}
+
 export interface DirectorFrameState {
   frame?: number
   timeMs: number
@@ -42,6 +57,8 @@ export interface DirectorFrameState {
   showGrid?: boolean
   /** 聚焦到指定卡片时由工作台直接按真实 DOM 位置居中（可选，优先于 panX/panY） */
   focusCellId?: string | null
+  /** 过渡期间的两端锚点（供工作台按当前视口尺寸实时反解并插值，避免不同分辨率/缩放下偏移） */
+  cameraTransition?: DirectorCameraTransition | null
   deterministic?: boolean
 }
 
@@ -58,7 +75,13 @@ export interface DirectorCameraSnapshot {
 export interface HostBridgeHandlers {
   onInit: (payload: HostInitPayload) => void
   onDirectorApply?: (state: DirectorFrameState) => void
-  onDirectorGetCamera?: (requestId?: string, focusCellId?: string | null, targetScale?: number) => void
+  onDirectorGetCamera?: (
+    requestId?: string,
+    focusCellId?: string | null,
+    targetScale?: number,
+    targetTiltX?: number,
+    targetTiltY?: number,
+  ) => void
   onDirectorPanMode?: (enabled: boolean) => void
 }
 
@@ -121,6 +144,8 @@ export function setupHostBridge(
         typeof data.requestId === 'string' ? data.requestId : undefined,
         typeof data.focusCellId === 'string' ? data.focusCellId : null,
         typeof data.userScale === 'number' ? data.userScale : undefined,
+        typeof data.tiltX === 'number' ? data.tiltX : undefined,
+        typeof data.tiltY === 'number' ? data.tiltY : undefined,
       )
       return
     }
