@@ -2,38 +2,16 @@
   "id": "3d-vs-workbench",
   "name": "3D 透视信息图工作台",
   "version": "1.0.0",
-  "description": "导入 3D 透视信息图模板、交互式工作台与 Schema 校验三个画布组件",
+  "description": "在画布工作区直接交互式渲染和预览 3D 透视信息图",
   "author": "3d-vs-workbench",
   "ui": {
     "entry": "ui/index.html"
   },
   "nodes": [
     {
-      "key": "preset",
-      "title": "3D 信息图模板",
-      "description": "输出内置的 3D 透视信息图场景 Schema JSON，可直接连入工作台或供 AI 改写",
-      "category": "input",
-      "width": 250,
-      "runner": "node",
-      "entry": "runner.mjs",
-      "inputs": [],
-      "outputs": [
-        { "id": "schema", "label": "场景 JSON", "type": "TEXT" }
-      ],
-      "widgets": [
-        {
-          "key": "presetId",
-          "label": "内置模板",
-          "kind": "select",
-          "options": ["java-full", "java-compact", "blank-two-stage"],
-          "default": "java-full"
-        }
-      ]
-    },
-    {
       "key": "stage",
       "title": "3D 信息图工作台",
-      "description": "直接在画布工作区中交互式渲染和编辑 3D 透视信息图，并可将编辑结果回写节点",
+      "description": "直接在画布工作区中交互式渲染和编辑 3D 透视信息图",
       "category": "transform",
       "width": 680,
       "runner": "passthrough",
@@ -46,23 +24,6 @@
       ],
       "outputs": [
         { "id": "schema", "label": "场景 JSON", "type": "TEXT" }
-      ],
-      "widgets": []
-    },
-    {
-      "key": "validate",
-      "title": "3D 信息图 Schema 校验",
-      "description": "从上游 AI 文本中提取并校验 3D 信息图 JSON，输出规范 Schema 与章节摘要",
-      "category": "transform",
-      "width": 260,
-      "runner": "node",
-      "entry": "runner.mjs",
-      "inputs": [
-        { "id": "text", "label": "原始文本/JSON", "type": "TEXT" }
-      ],
-      "outputs": [
-        { "id": "schema", "label": "标准 JSON", "type": "TEXT" },
-        { "id": "summary", "label": "章节摘要", "type": "TEXT" }
       ],
       "widgets": []
     }

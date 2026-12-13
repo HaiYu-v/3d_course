@@ -13,7 +13,6 @@ execSync('npx vite build --config vite.plugin.config.ts', {
 
 mkdirSync(outDir, { recursive: true })
 cpSync(join(root, 'plugin', 'plugin.json'), join(outDir, 'plugin.json'))
-cpSync(join(root, 'plugin', 'runner.mjs'), join(outDir, 'runner.mjs'))
 
 if (!existsSync(join(outDir, 'ui', 'index.html'))) {
   throw new Error('构建完成但未找到 dist-plugin/ui/index.html')
