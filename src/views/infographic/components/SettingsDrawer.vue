@@ -100,8 +100,8 @@
           </div>
           <a-slider
             :value="scalePercent"
-            :min="40"
-            :max="220"
+            :min="10"
+            :max="300"
             :step="1"
             :tooltip-open="false"
             class="my-1"

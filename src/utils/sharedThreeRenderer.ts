@@ -102,7 +102,7 @@ function renderOneEntry(
   const canvasRect = entry.canvas.getBoundingClientRect()
   const exactScale =
     liveScale ?? (entry.getScale ? entry.getScale() : canvasRect.width / cssW)
-  const scale = Math.max(0.15, exactScale || 1)
+  const scale = Math.max(0.02, exactScale || 1)
   const renderDpr = Math.min(2, dpr * Math.max(1, scale))
   const pxW = Math.round(cssW * renderDpr)
   const pxH = Math.round(cssH * renderDpr)
