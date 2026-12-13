@@ -1,5 +1,5 @@
 <template>
-  <!-- 全屏 2D 展开层（严格 16:9 铺满、无圆角、无导航栏，按 ESC 退回 3D） -->
+  <!-- 全屏 2D 展开层（按数据自动收集全部网页卡，严格 16:9 铺满、按 ESC 退回 3D） -->
   <div
     class="absolute inset-0 z-[60] items-center justify-center bg-transparent"
     :class="open ? 'pointer-events-auto flex' : 'pointer-events-none hidden'"
@@ -11,30 +11,32 @@
       class="relative h-full w-full origin-center overflow-hidden bg-white will-change-transform"
       :style="{ transform: frameTransform }"
     >
-      <!-- 四个 1280x720 同源槽位 -->
+      <!-- 数据驱动的 1280x720 同源网页卡槽位 -->
       <div
-        v-for="slotCode in slotCodes"
-        :key="slotCode"
+        v-for="cell in webCells"
+        :key="cell.id"
         class="absolute inset-0"
-        :class="activeSlot === slotCode ? 'block' : 'hidden'"
+        :class="activeCellId === cell.id ? 'block' : 'hidden'"
       >
         <div
+          v-if="getCardComponentName(cell) === 'WebCardMotionCanvas'"
+          class="pointer-events-none absolute inset-0 overflow-hidden"
+        >
+          <component
+            :is="resolveCardComponent(getCardComponentName(cell))"
+            v-if="resolveCardComponent(getCardComponentName(cell))"
+            v-bind="buildCardProps(cell)"
+          />
+        </div>
+        <div
+          v-else
           class="scaled-1280 pointer-events-none absolute left-0 top-0 overflow-hidden"
           :style="{ '--s': scaleRatio }"
         >
-          <SceneGit v-if="slotCode === '0'" />
-          <SceneLiveCanvas
-            v-else-if="slotCode === '1'"
-            canvas-type="foom"
-            :register-canvas="registerCanvas"
-            :unregister-canvas="unregisterCanvas"
-          />
-          <SceneSpec v-else-if="slotCode === '2'" />
-          <SceneLiveCanvas
-            v-else-if="slotCode === '3'"
-            canvas-type="wave"
-            :register-canvas="registerCanvas"
-            :unregister-canvas="unregisterCanvas"
+          <component
+            :is="resolveCardComponent(getCardComponentName(cell))"
+            v-if="resolveCardComponent(getCardComponentName(cell))"
+            v-bind="buildCardProps(cell)"
           />
         </div>
       </div>
@@ -44,23 +46,37 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { CanvasAnimationType, SceneTemplateCode } from '@/types/infographic'
-import SceneGit from './SceneGit.vue'
-import SceneSpec from './SceneSpec.vue'
-import SceneLiveCanvas from './SceneLiveCanvas.vue'
+import type { BoardCellSchema, CanvasAnimationType } from '@/types/infographic'
+import { resolveCardComponent } from '../registry/componentRegistry'
 
 const props = defineProps<{
   open: boolean
-  activeSlot: SceneTemplateCode | null
+  activeCellId: string | null
+  webCells: BoardCellSchema[]
   frameTransform: string
   registerCanvas: (type: CanvasAnimationType, el: HTMLCanvasElement) => void
   unregisterCanvas: (type: CanvasAnimationType, el: HTMLCanvasElement) => void
 }>()
 
-const slotCodes: SceneTemplateCode[] = ['0', '1', '2', '3']
 const frameRef = ref<HTMLElement | null>(null)
 const scaleRatio = ref('1')
 let ro: ResizeObserver | null = null
+
+function getCardComponentName(cell: BoardCellSchema): string {
+  return cell.card.componentName || (cell.card as unknown as { component?: string }).component || ''
+}
+
+function buildCardProps(cell: BoardCellSchema) {
+  const base =
+    cell.card.componentProps ??
+    (cell.card as unknown as { props?: Record<string, unknown> }).props ??
+    {}
+  return {
+    ...base,
+    registerCanvas: props.registerCanvas,
+    unregisterCanvas: props.unregisterCanvas
+  }
+}
 
 function syncScale() {
   if (!frameRef.value) return
