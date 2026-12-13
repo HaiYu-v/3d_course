@@ -5,8 +5,9 @@
     class="stage-shell relative overflow-hidden bg-floor"
     :style="stageCssVars"
   >
-    <!-- 顶部居中：4 章快捷镜头导航栏（Ant Design Button 胶囊组，丝滑平滑漫游至目标章节） -->
+    <!-- 顶部居中：4 章快捷镜头导航栏（导演/导出模式下隐藏） -->
     <nav
+      v-if="!isDirectorMode"
       class="chapter-nav-bar pointer-events-none absolute inset-x-0 top-4 z-[42] flex justify-center transition-opacity duration-200"
       :class="store.panelState === '2d' ? 'opacity-0' : 'opacity-100'"
       aria-label="Java 章节快捷跳转"
@@ -33,8 +34,9 @@
       </div>
     </nav>
 
-    <!-- 右上角：可折叠场景与数据设置面板 -->
+    <!-- 右上角：可折叠场景与数据设置面板（导演/导出模式下隐藏） -->
     <SettingsDrawer
+      v-if="!isDirectorMode"
       :hidden="store.panelState === '2d'"
       @interaction="markInteraction"
       @parallax-toggle="handleParallaxToggle"
@@ -181,6 +183,18 @@
       </div>
     </main>
 
+    <!-- 导演字幕叠层（有字幕文案时居中浮现于舞台底部） -->
+    <div
+      v-if="directorSubtitle"
+      class="pointer-events-none absolute inset-x-0 bottom-[6%] z-[55] flex justify-center px-8"
+    >
+      <div
+        class="max-w-[82%] rounded-2xl bg-black/72 px-6 py-2.5 text-center text-[clamp(14px,2.2vw,28px)] font-bold leading-snug tracking-wide text-white shadow-[0_8px_30px_rgba(0,0,0,0.32)] backdrop-blur-md"
+      >
+        {{ directorSubtitle }}
+      </div>
+    </div>
+
     <!-- 全屏 2D 展开层（按数据自动收集全部网页卡同源渲染） -->
     <Stage2DOverlay
       ref="stage2DRef"
@@ -198,7 +212,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { BOARD_WIDTH_PX, DEFAULT_NODE_GAP_GRIDS, GRID_CELL_PX, PAN_DEFAULT } from '@/constants/infographic'
 import { scoreToPillarHeight, useInfographicStore } from '@/store/modules/infographic'
-import { renderAllThreeCardsFrame } from '@/utils/sharedThreeRenderer'
+import { renderAllThreeCardsFrame, seekAllThreeCardsFrame } from '@/utils/sharedThreeRenderer'
 import type { CanvasAnimationType } from '@/types/infographic'
 import {
   createFoomParticles,
@@ -776,6 +790,7 @@ function updateAmbientCamera(now: number) {
 
   const idleMs = now - lastInteractionTime
   const wantsBreath =
+    !directorDeterministic &&
     store.settings.breathing &&
     store.panelState !== '2d' &&
     !store.isTransitioning &&
@@ -809,8 +824,10 @@ function updateAmbientCamera(now: number) {
     }
   }
 
-  // 同帧同步驱动所有 Three.js 3D 卡（紧跟 DOM transform 写入后，实现 0 帧延迟）
-  renderAllThreeCardsFrame(now, finalRx, finalRy, finalScale)
+  // 同帧同步驱动所有 Three.js 3D 卡（导出确定性模式下由 applyDirectorFrame 直接驱动）
+  if (!directorDeterministic) {
+    renderAllThreeCardsFrame(now, finalRx, finalRy, finalScale)
+  }
 
   cameraRafId = requestAnimationFrame(updateAmbientCamera)
 }
@@ -863,7 +880,112 @@ function renderLiveCanvases(now: number) {
   canvasRafId = requestAnimationFrame(renderLiveCanvases)
 }
 
-import { isEmbeddedInHost, saveSchemaToHost, setupHostBridge } from '@/utils/hostBridge'
+import {
+  isEmbeddedInHost,
+  postDirectorCameraToHost,
+  saveSchemaToHost,
+  setupHostBridge,
+  type DirectorFrameState,
+} from '@/utils/hostBridge'
+
+const urlParams = new URLSearchParams(window.location.search)
+const isExportMode = urlParams.get('export') === '1'
+const isDirectorMode = isExportMode || urlParams.get('director') === '1'
+const directorSubtitle = ref('')
+let directorDeterministic = isExportMode
+
+/** 计算指定卡片在 worldPlane 局部坐标系下相对于世界中心的精确偏移量（不受当前 pan/tilt/scale 影响） */
+function computeCellLocalOffset(cellId: string): { dx: number; dy: number } | null {
+  const worldEl = worldPlaneRef.value
+  const cellComp = cellRefs.get(cellId)
+  const cellEl = cellComp?.$el as HTMLElement | undefined
+  if (!worldEl || !cellEl) return null
+
+  let x = 0
+  let y = 0
+  let cur: HTMLElement | null = cellEl
+  while (cur && cur !== worldEl) {
+    x += cur.offsetLeft
+    y += cur.offsetTop
+    cur = cur.offsetParent as HTMLElement | null
+  }
+  const cellCenterX = x + cellEl.offsetWidth / 2
+  const cellCenterY = y + cellEl.offsetHeight / 2
+  const worldCenterX = worldEl.offsetWidth / 2
+  const worldCenterY = worldEl.offsetHeight / 2
+  return {
+    dx: cellCenterX - worldCenterX,
+    dy: cellCenterY - worldCenterY,
+  }
+}
+
+/** 确定性应用一帧导演时间轴状态（供 iframe 实时预览与无头 Chrome 逐帧导出共用） */
+function applyDirectorFrame(state: DirectorFrameState) {
+  cancelPanAnim()
+  directorDeterministic = Boolean(state.deterministic || isExportMode)
+  if (directorDeterministic) {
+    store.settings.breathing = false
+    store.settings.parallax = false
+  }
+  if (state.aspectRatio && store.settings.aspectRatio !== state.aspectRatio) {
+    store.settings.aspectRatio = state.aspectRatio
+    updateBaseScale()
+  }
+  if (typeof state.showGrid === 'boolean') {
+    store.settings.grid = state.showGrid
+  }
+
+  store.setTiltX(state.tiltX)
+  store.settings.tiltY = state.tiltY
+  store.setUserScale(state.userScale)
+
+  const finalScale = store.settings.baseScale * store.settings.userScale
+  let panX = state.panX
+  let panY = state.panY
+  if (state.focusCellId) {
+    const off = computeCellLocalOffset(state.focusCellId)
+    if (off) {
+      panX = -off.dx * finalScale
+      panY = -off.dy * finalScale
+    }
+  }
+  store.setPan(panX, panY)
+
+  // 卡片起立状态同步
+  if (state.standCellId) {
+    store.activeCellId = state.standCellId
+    store.panelState = 'stood'
+  } else if (store.panelState === 'stood') {
+    store.activeCellId = null
+    store.panelState = 'idle'
+  }
+
+  directorSubtitle.value = (state.subtitle || '').trim()
+
+  const s = finalScale.toFixed(4)
+  const nextTransform =
+    `translate3d(${store.pan.x.toFixed(2)}px, ${store.pan.y.toFixed(2)}px, 0px) ` +
+    `scale3d(${s}, ${s}, ${s}) ` +
+    `rotateX(${state.tiltX.toFixed(2)}deg) ` +
+    `rotateY(${state.tiltY.toFixed(2)}deg)`
+  worldPlaneTransform.value = nextTransform
+  if (worldPlaneRef.value) {
+    worldPlaneRef.value.style.transform = nextTransform
+  }
+
+  // 同步驱动 Three.js 3D 卡确定性定帧
+  const timeSec = Math.max(0, (state.timeMs || 0) / 1000)
+  seekAllThreeCardsFrame(timeSec, state.tiltX, state.tiltY, finalScale)
+
+  // 通知所有 Motion Canvas 网页卡 iframe 同步定帧
+  document.querySelectorAll<HTMLIFrameElement>('iframe').forEach((frame) => {
+    try {
+      frame.contentWindow?.postMessage({ type: 'cf:mc-seek', timeSec }, '*')
+    } catch {
+      /* ignore cross-origin */
+    }
+  })
+}
 
 const embeddedInHost = isEmbeddedInHost()
 let disposeHostBridge: (() => void) | null = null
@@ -897,20 +1019,68 @@ watch(
 )
 
 onMounted(() => {
-  disposeHostBridge = setupHostBridge(({ schema }) => {
-    if (schema) {
-      syncingFromHost = true
-      store.setSceneData(schema)
-      nextTick(() => {
-        syncingFromHost = false
-        updateBaseScale()
-        panToNode(0, false)
+  if (isDirectorMode) {
+    store.settings.breathing = false
+    store.settings.parallax = false
+  }
+  disposeHostBridge = setupHostBridge({
+    onInit: ({ schema }) => {
+      if (schema) {
+        syncingFromHost = true
+        store.setSceneData(schema)
+        nextTick(() => {
+          syncingFromHost = false
+          updateBaseScale()
+          if (!isDirectorMode) {
+            panToNode(0, false)
+          }
+        })
+      } else if (embeddedInHost && !isDirectorMode) {
+        // 无上游输入时，把当前默认场景同步一次给画布节点
+        saveSchemaToHost(store.sceneData, true)
+      }
+    },
+    onDirectorApply: (state) => {
+      applyDirectorFrame(state)
+    },
+    onDirectorGetCamera: (requestId, focusCellId, targetScale) => {
+      const useScale = typeof targetScale === 'number' && targetScale > 0 ? targetScale : store.settings.userScale
+      let panX = store.pan.x
+      let panY = store.pan.y
+      if (focusCellId) {
+        const off = computeCellLocalOffset(focusCellId)
+        if (off) {
+          const finalScale = store.settings.baseScale * useScale
+          panX = -off.dx * finalScale
+          panY = -off.dy * finalScale
+        }
+      }
+      postDirectorCameraToHost({
+        requestId,
+        panX: Math.round(panX * 10) / 10,
+        panY: Math.round(panY * 10) / 10,
+        userScale: Math.round(useScale * 1000) / 1000,
+        tiltX: Math.round(store.settings.tiltX * 10) / 10,
+        tiltY: Math.round(store.settings.tiltY * 10) / 10,
+        standCellId: store.panelState === 'stood' ? store.activeCellId : null,
       })
-    } else if (embeddedInHost) {
-      // 无上游输入时，把当前默认场景同步一次给画布节点
-      saveSchemaToHost(store.sceneData, true)
-    }
+    },
   })
+
+  // 暴露给无头 Chrome 逐帧导出的全局接口
+  const win = window as unknown as Record<string, unknown>
+  win.__directorLoadSchema = async (schema: Parameters<typeof store.setSceneData>[0]) => {
+    syncingFromHost = true
+    store.setSceneData(schema)
+    await nextTick()
+    syncingFromHost = false
+    updateBaseScale()
+  }
+  win.__directorApply = async (state: DirectorFrameState) => {
+    applyDirectorFrame(state)
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+  }
+  win.__directorReady = true
   updateBaseScale()
   panToNode(0, false)
   window.addEventListener('resize', updateBaseScale)

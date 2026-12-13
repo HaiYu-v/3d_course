@@ -176,10 +176,12 @@ function renderOneEntry(
 
   entry.axesHelper.visible = Boolean(entry.getShowAxes?.())
 
-  entry.elapsed += dt
+  if (dt >= 0) {
+    entry.elapsed += dt
+  }
   if (entry.updateFn) {
     try {
-      entry.updateFn(entry.elapsed, dt)
+      entry.updateFn(entry.elapsed, Math.max(0, dt))
     } catch {
       /* ignore per-frame runtime error */
     }
@@ -226,6 +228,26 @@ export function renderAllThreeCardsFrame(
       entry.lastTransformSig = sig
       renderOneEntry(entry, needAnimTick ? dtSec : 0, liveTiltX, liveTiltY, liveScale)
     }
+  }
+}
+
+/** 导演时间轴确定性定帧：直接按指定时间 timeSec 同步渲染全部可见 3D 卡 */
+export function seekAllThreeCardsFrame(
+  timeSec: number,
+  liveTiltX: number,
+  liveTiltY: number,
+  liveScale: number,
+) {
+  lastLiveTiltX = liveTiltX
+  lastLiveTiltY = liveTiltY
+  lastLiveScale = liveScale
+  if (entries.size === 0) return
+
+  for (const entry of entries.values()) {
+    if (!isNearViewport(entry.canvas)) continue
+    entry.elapsed = Math.max(0, timeSec)
+    entry.lastTransformSig = buildTransformSignature(entry, liveTiltX, liveTiltY, liveScale)
+    renderOneEntry(entry, -1, liveTiltX, liveTiltY, liveScale)
   }
 }
 

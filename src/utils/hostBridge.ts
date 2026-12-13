@@ -1,4 +1,4 @@
-import type { WorkbenchSceneSchema } from '@/types/infographic'
+import type { StageAspectRatio, WorkbenchSceneSchema } from '@/types/infographic'
 
 export function isEmbeddedInHost(): boolean {
   try {
@@ -12,6 +12,38 @@ export interface HostInitPayload {
   schema?: WorkbenchSceneSchema
   nodeId?: string
   nodeKey?: string
+}
+
+export interface DirectorFrameState {
+  timeMs: number
+  panX: number
+  panY: number
+  userScale: number
+  tiltX: number
+  tiltY: number
+  standCellId?: string | null
+  aspectRatio?: StageAspectRatio
+  subtitle?: string
+  showGrid?: boolean
+  /** 聚焦到指定卡片时由工作台直接按真实 DOM 位置居中（可选，优先于 panX/panY） */
+  focusCellId?: string | null
+  deterministic?: boolean
+}
+
+export interface DirectorCameraSnapshot {
+  panX: number
+  panY: number
+  userScale: number
+  tiltX: number
+  tiltY: number
+  standCellId: string | null
+  requestId?: string
+}
+
+export interface HostBridgeHandlers {
+  onInit: (payload: HostInitPayload) => void
+  onDirectorApply?: (state: DirectorFrameState) => void
+  onDirectorGetCamera?: (requestId?: string, focusCellId?: string | null, targetScale?: number) => void
 }
 
 function tryParseSceneSchema(raw: unknown): WorkbenchSceneSchema | null {
@@ -37,22 +69,44 @@ function tryParseSceneSchema(raw: unknown): WorkbenchSceneSchema | null {
 }
 
 /** 挂载与 CreateFlow 宿主的 postMessage 通信桥 */
-export function setupHostBridge(onInit: (payload: HostInitPayload) => void): () => void {
+export function setupHostBridge(
+  handlersOrInit: HostBridgeHandlers | ((payload: HostInitPayload) => void),
+): () => void {
+  const handlers: HostBridgeHandlers =
+    typeof handlersOrInit === 'function' ? { onInit: handlersOrInit } : handlersOrInit
+
   const onMessage = (event: MessageEvent) => {
     const data = event.data as Record<string, unknown> | null
-    if (!data || typeof data !== 'object' || data.type !== 'cf:init') return
-    const outputs = (data.outputs ?? {}) as Record<string, unknown>
-    const inputs = (data.inputs ?? {}) as Record<string, unknown>
-    // 上游连线输入优先于节点旧缓存，确保上游「卡片列表」更新时工作台实时同步
-    const schema =
-      tryParseSceneSchema(inputs.schema) ??
-      tryParseSceneSchema(inputs.TEXT) ??
-      tryParseSceneSchema(outputs.schema)
-    onInit({
-      schema: schema ?? undefined,
-      nodeId: typeof data.nodeId === 'string' ? data.nodeId : undefined,
-      nodeKey: typeof data.nodeKey === 'string' ? data.nodeKey : undefined,
-    })
+    if (!data || typeof data !== 'object') return
+
+    if (data.type === 'cf:init') {
+      const outputs = (data.outputs ?? {}) as Record<string, unknown>
+      const inputs = (data.inputs ?? {}) as Record<string, unknown>
+      // 上游连线输入优先于节点旧缓存，确保上游「卡片列表」更新时工作台实时同步
+      const schema =
+        tryParseSceneSchema(inputs.schema) ??
+        tryParseSceneSchema(inputs.TEXT) ??
+        tryParseSceneSchema(outputs.schema)
+      handlers.onInit({
+        schema: schema ?? undefined,
+        nodeId: typeof data.nodeId === 'string' ? data.nodeId : undefined,
+        nodeKey: typeof data.nodeKey === 'string' ? data.nodeKey : undefined,
+      })
+      return
+    }
+
+    if (data.type === 'cf:director-apply' && data.state && typeof data.state === 'object') {
+      handlers.onDirectorApply?.(data.state as DirectorFrameState)
+      return
+    }
+
+    if (data.type === 'cf:director-get-camera') {
+      handlers.onDirectorGetCamera?.(
+        typeof data.requestId === 'string' ? data.requestId : undefined,
+        typeof data.focusCellId === 'string' ? data.focusCellId : null,
+        typeof data.userScale === 'number' ? data.userScale : undefined,
+      )
+    }
   }
 
   window.addEventListener('message', onMessage)
@@ -62,6 +116,18 @@ export function setupHostBridge(onInit: (payload: HostInitPayload) => void): () 
   return () => {
     window.removeEventListener('message', onMessage)
   }
+}
+
+/** 将当前视角快照回传给宿主编排节点 */
+export function postDirectorCameraToHost(snapshot: DirectorCameraSnapshot): void {
+  if (!isEmbeddedInHost()) return
+  window.parent.postMessage(
+    {
+      type: 'cf:director-camera-state',
+      ...snapshot,
+    },
+    '*',
+  )
 }
 
 /** 将当前 3D 场景 Schema 自动回写到 CreateFlow 画布节点 */
