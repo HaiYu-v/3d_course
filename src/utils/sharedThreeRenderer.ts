@@ -3,8 +3,10 @@ import * as THREE from 'three'
 export interface ThreeCardRegistration {
   id: string
   canvas: HTMLCanvasElement
+  anchorEl?: HTMLElement | null
   code: string
   getTiltX?: () => number
+  getScale?: () => number
   getShowAxes?: () => boolean
   onError?: (msg: string) => void
 }
@@ -12,15 +14,16 @@ export interface ThreeCardRegistration {
 interface ActiveThreeEntry {
   id: string
   canvas: HTMLCanvasElement
+  anchorEl?: HTMLElement | null
   ctx2d: CanvasRenderingContext2D | null
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
   axesHelper: THREE.Group
   updateFn: ((t: number, dt: number) => void) | null
   getTiltX?: () => number
+  getScale?: () => number
   getShowAxes?: () => boolean
-  lastTiltX: number
-  lastShowAxes: boolean
+  lastTransformSig: string
   elapsed: number
 }
 
@@ -103,20 +106,25 @@ function renderOneEntry(entry: ActiveThreeEntry, dt: number) {
   renderer.setSize(pxW, pxH, false)
 
   // 严格以 XY 平面为 2D 画板平面（z = 0），+Z 轴为垂直画板向上长出的高度轴
-  // 通过离轴投影（Off-Axis Frustum）将 Three.js 灭点 100% 锁死在工作台视口中心，
-  // 使左/右列及任意 pan/tiltX 下，Three.js 的 XY 平面四条边与 CSS 虚线框完全平行重合
+  // 直接以虚线底座 anchorEl 的真实屏幕中心作为原点，配合精确 finalScale 与全轴离轴投影，
+  // 确保任意倾角（0°~50°）、任意缩放（40%~220%）与任意平移下，三轴 100% 像素级重合
   if (!entry.camera.userData?.customCamera) {
     const tiltDeg = entry.getTiltX ? entry.getTiltX() : 28
     const tiltRad = (tiltDeg * Math.PI) / 180
-    const rect = entry.canvas.getBoundingClientRect()
-    const scale = Math.max(0.15, rect.width / cssW)
+    const canvasRect = entry.canvas.getBoundingClientRect()
+    const anchorRect = entry.anchorEl ? entry.anchorEl.getBoundingClientRect() : canvasRect
+    const exactScale = entry.getScale ? entry.getScale() : canvasRect.width / cssW
+    const scale = Math.max(0.15, exactScale || 1)
     const localPersp = CSS_PERSPECTIVE_PX / scale
     const camDist = localPersp / PX_PER_UNIT
 
-    // 卡片中心（虚线底座中心在 canvas 上距底边 targetBottomRatio）的屏幕坐标
-    const targetBottomRatio = (0.5 * Math.cos(tiltRad)) / CANVAS_HEIGHT_RATIO
-    const originScreenX = rect.left + rect.width * 0.5
-    const originScreenY = rect.top + rect.height * (1 - targetBottomRatio)
+    // CSS XYZ 坐标轴的真实屏幕原点（虚线底座正中心）
+    const originScreenX = anchorRect.left + anchorRect.width * 0.5
+    const originScreenY = anchorRect.top + anchorRect.height * 0.5
+
+    // 原点在 canvas 内的精确比例位置（避免任何 cos(tilt) 近似误差）
+    const originRatioX = canvasRect.width > 0 ? (originScreenX - canvasRect.left) / canvasRect.width : 0.5
+    const originRatioY = canvasRect.height > 0 ? (originScreenY - canvasRect.top) / canvasRect.height : 0.5
 
     // 相对工作台视口正中心的局部像素偏移
     const localDx = (originScreenX - window.innerWidth / 2) / scale
@@ -128,7 +136,6 @@ function renderOneEntry(entry: ActiveThreeEntry, dt: number) {
     entry.camera.fov = (fovRad * 180) / Math.PI
     entry.camera.aspect = cssW / cssH
 
-    // 将屏幕正中心相机 (vx, vy, camDist) 绕 X 轴转到画板 XY+Z 局部坐标系，视线严格垂直于屏幕
     const cosT = Math.cos(tiltRad)
     const sinT = Math.sin(tiltRad)
     const camX = vx
@@ -138,11 +145,10 @@ function renderOneEntry(entry: ActiveThreeEntry, dt: number) {
     entry.camera.up.set(0, cosT, sinT)
     entry.camera.lookAt(camX, camY + sinT, camZ - cosT)
 
-    // 离轴投影补偿：将卡片原点 (0,0,0) 精准钉在画布的 (0.5, 1 - targetBottomRatio) 处
-    const offsetX = localDx * dpr
-    const offsetY = (localDy - (0.5 - targetBottomRatio) * cssH) * dpr
+    // 离轴投影补偿：将 Three.js 原点 (0,0,0) 精准钉在画布 (originRatioX, originRatioY) 处
+    const offsetX = (localDx - (originRatioX - 0.5) * cssW) * dpr
+    const offsetY = (localDy - (originRatioY - 0.5) * cssH) * dpr
     entry.camera.setViewOffset(pxW, pxH, offsetX, offsetY, pxW, pxH)
-    entry.lastTiltX = tiltDeg
   } else {
     entry.camera.aspect = cssW / cssH
     entry.camera.clearViewOffset()
@@ -150,7 +156,6 @@ function renderOneEntry(entry: ActiveThreeEntry, dt: number) {
   }
 
   entry.axesHelper.visible = Boolean(entry.getShowAxes?.())
-  entry.lastShowAxes = entry.axesHelper.visible
 
   entry.elapsed += dt
   if (entry.updateFn) {
@@ -166,6 +171,14 @@ function renderOneEntry(entry: ActiveThreeEntry, dt: number) {
   entry.ctx2d.drawImage(renderer.domElement, 0, 0, pxW, pxH)
 }
 
+function buildTransformSignature(entry: ActiveThreeEntry): string {
+  const r = (entry.anchorEl || entry.canvas).getBoundingClientRect()
+  const tilt = entry.getTiltX ? entry.getTiltX() : 28
+  const sc = entry.getScale ? entry.getScale() : 1
+  const ax = entry.getShowAxes?.() ? 1 : 0
+  return `${tilt.toFixed(2)}|${sc.toFixed(4)}|${ax}|${Math.round(r.left * 2)}|${Math.round(r.top * 2)}|${Math.round(r.width * 2)}|${Math.round(r.height * 2)}`
+}
+
 function tick(now: number) {
   if (entries.size === 0) {
     rafId = 0
@@ -179,10 +192,10 @@ function tick(now: number) {
 
   for (const entry of entries.values()) {
     if (!isNearViewport(entry.canvas)) continue
-    const curTilt = entry.getTiltX ? entry.getTiltX() : 28
-    const curAxes = Boolean(entry.getShowAxes?.())
-    // 倾角或坐标轴开关变化时 60fps 零延迟立即重绘
-    if (curTilt !== entry.lastTiltX || curAxes !== entry.lastShowAxes || need30Fps) {
+    const sig = buildTransformSignature(entry)
+    // 倾角、缩放、平移或坐标轴开关任一变化时，立刻 60fps 零延迟同帧重绘
+    if (sig !== entry.lastTransformSig || need30Fps) {
+      entry.lastTransformSig = sig
       renderOneEntry(entry, need30Fps ? dtSec : 0)
     }
   }
@@ -265,15 +278,16 @@ export function registerThreeCard(reg: ThreeCardRegistration): () => void {
   const entry: ActiveThreeEntry = {
     id: reg.id,
     canvas: reg.canvas,
+    anchorEl: reg.anchorEl,
     ctx2d: reg.canvas.getContext('2d'),
     scene,
     camera,
     axesHelper,
     updateFn,
     getTiltX: reg.getTiltX,
+    getScale: reg.getScale,
     getShowAxes: reg.getShowAxes,
-    lastTiltX: -1,
-    lastShowAxes: false,
+    lastTransformSig: '',
     elapsed: 0,
   }
   entries.set(reg.id, entry)

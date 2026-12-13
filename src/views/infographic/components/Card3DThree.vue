@@ -6,6 +6,7 @@
     data-card-kind="3d"
   >
     <div
+      ref="boxRef"
       class="model-box preserve-3d relative h-full w-full rounded-[18px] bg-[#f8fafc]/45"
       style="border: var(--bw-thin) dashed rgba(148, 163, 184, 0.55); transform: translateZ(2px)"
     >
@@ -70,6 +71,7 @@ const props = defineProps<{
 }>()
 
 const store = useInfographicStore()
+const boxRef = ref<HTMLElement | null>(null)
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 const errorMsg = ref('')
 const instanceId = `three-card-${Math.random().toString(36).slice(2, 9)}`
@@ -87,8 +89,10 @@ function mountScene() {
   cleanup = registerThreeCard({
     id: instanceId,
     canvas: canvasRef.value,
+    anchorEl: boxRef.value,
     code,
     getTiltX: () => store.settings.tiltX,
+    getScale: () => store.settings.baseScale * store.settings.userScale,
     getShowAxes: () => store.settings.showAxes,
     onError: (msg) => {
       errorMsg.value = msg
