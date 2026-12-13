@@ -837,6 +837,9 @@ function updateAmbientCamera(now: number) {
 
   if (nextTransform !== worldPlaneTransform.value) {
     worldPlaneTransform.value = nextTransform
+    if (stageShellRef.value) {
+      stageShellRef.value.style.setProperty('--stand-angle', `-${finalRx.toFixed(3)}deg`)
+    }
     if (worldPlaneRef.value) {
       worldPlaneRef.value.style.transform = nextTransform
     }
@@ -955,8 +958,9 @@ function applyDirectorFrame(state: DirectorFrameState) {
     store.settings.grid = state.showGrid
   }
 
-  store.setTiltX(state.tiltX)
-  store.settings.tiltY = state.tiltY
+  const clampedTiltX = Math.min(50, Math.max(0, Number(state.tiltX) || 0))
+  store.settings.tiltX = clampedTiltX
+  store.settings.tiltY = Number(state.tiltY) || 0
   store.setUserScale(state.userScale)
 
   const finalScale = store.settings.baseScale * store.settings.userScale
@@ -1022,16 +1026,20 @@ function applyDirectorFrame(state: DirectorFrameState) {
   const nextTransform =
     `translate3d(${store.pan.x.toFixed(2)}px, ${store.pan.y.toFixed(2)}px, 0px) ` +
     `scale3d(${s}, ${s}, ${s}) ` +
-    `rotateX(${state.tiltX.toFixed(2)}deg) ` +
-    `rotateY(${state.tiltY.toFixed(2)}deg)`
+    `rotateX(${clampedTiltX.toFixed(3)}deg) ` +
+    `rotateY(${store.settings.tiltY.toFixed(3)}deg)`
   worldPlaneTransform.value = nextTransform
+  // 同步直接写入 --stand-angle 与 worldPlane transform，确保 seekAllThreeCardsFrame 读取 DOM 几何前两者零延迟精确抵消
+  if (stageShellRef.value) {
+    stageShellRef.value.style.setProperty('--stand-angle', `-${clampedTiltX.toFixed(3)}deg`)
+  }
   if (worldPlaneRef.value) {
     worldPlaneRef.value.style.transform = nextTransform
   }
 
   // 同步驱动 Three.js 3D 卡确定性定帧（支持每张卡独立 cardTimes）
   const timeSec = Math.max(0, (state.timeMs || 0) / 1000)
-  seekAllThreeCardsFrame(timeSec, state.tiltX, state.tiltY, finalScale, state.cardTimes)
+  seekAllThreeCardsFrame(timeSec, clampedTiltX, store.settings.tiltY, finalScale, state.cardTimes)
 
   // 通知所有 Motion Canvas 网页卡 iframe 同步定帧（优先使用该卡独立 cardTimes）
   document.querySelectorAll<HTMLIFrameElement>('iframe').forEach((frame) => {
