@@ -951,13 +951,34 @@ function applyDirectorFrame(state: DirectorFrameState) {
   }
   store.setPan(panX, panY)
 
-  // 卡片起立状态同步
-  if (state.standCellId) {
-    store.activeCellId = state.standCellId
-    store.panelState = 'stood'
-  } else if (store.panelState === 'stood') {
-    store.activeCellId = null
-    store.panelState = 'idle'
+  // 进入 2D / 回到 3D 确定性过渡与卡片起立状态同步
+  const v2d = state.view2D
+  if (v2d && v2d.cellId && v2d.progress > 0.001) {
+    store.activeCellId = v2d.cellId
+    store.panelState = '2d'
+    stage2DOpen.value = true
+    hidden2DCellId.value = v2d.cellId
+    const p = Math.max(0, Math.min(1, v2d.progress))
+    if (p >= 0.999) {
+      stage2DTransform.value = 'translate(0px, 0px) scale(1)'
+    } else {
+      const startScale = 0.35
+      const curS = startScale + (1 - startScale) * p
+      stage2DTransform.value = `translate(0px, 0px) scale(${curS.toFixed(4)})`
+    }
+  } else {
+    if (stage2DOpen.value) {
+      stage2DOpen.value = false
+      hidden2DCellId.value = null
+      stage2DTransform.value = 'translate(0px, 0px) scale(1)'
+    }
+    if (state.standCellId) {
+      store.activeCellId = state.standCellId
+      store.panelState = 'stood'
+    } else if (store.panelState === 'stood' || store.panelState === '2d') {
+      store.activeCellId = null
+      store.panelState = 'idle'
+    }
   }
 
   directorSubtitle.value = (state.subtitle || '').trim()
@@ -973,14 +994,20 @@ function applyDirectorFrame(state: DirectorFrameState) {
     worldPlaneRef.value.style.transform = nextTransform
   }
 
-  // 同步驱动 Three.js 3D 卡确定性定帧
+  // 同步驱动 Three.js 3D 卡确定性定帧（支持每张卡独立 cardTimes）
   const timeSec = Math.max(0, (state.timeMs || 0) / 1000)
-  seekAllThreeCardsFrame(timeSec, state.tiltX, state.tiltY, finalScale)
+  seekAllThreeCardsFrame(timeSec, state.tiltX, state.tiltY, finalScale, state.cardTimes)
 
-  // 通知所有 Motion Canvas 网页卡 iframe 同步定帧
+  // 通知所有 Motion Canvas 网页卡 iframe 同步定帧（优先使用该卡独立 cardTimes）
   document.querySelectorAll<HTMLIFrameElement>('iframe').forEach((frame) => {
     try {
-      frame.contentWindow?.postMessage({ type: 'cf:mc-seek', timeSec }, '*')
+      const cellEl = frame.closest('[data-cell-id]') as HTMLElement | null
+      const cid = cellEl?.dataset.cellId || ''
+      const cardTimeSec =
+        cid && state.cardTimes && typeof state.cardTimes[cid] === 'number'
+          ? state.cardTimes[cid]
+          : timeSec
+      frame.contentWindow?.postMessage({ type: 'cf:mc-seek', timeSec: cardTimeSec }, '*')
     } catch {
       /* ignore cross-origin */
     }

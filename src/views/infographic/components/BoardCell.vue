@@ -1,6 +1,9 @@
 <template>
   <!-- 盒子内无痕 4:3 分格（16x12 坐标系：上区 1.5 + 卡片 9 + 下区 1.5 = 12，无背景、无边框、无间距） -->
-  <div class="preserve-3d relative grid aspect-[4/3] w-full min-w-0 grid-rows-[1.5fr_9fr_1.5fr] gap-0">
+  <div
+    class="preserve-3d relative grid aspect-[4/3] w-full min-w-0 grid-rows-[1.5fr_9fr_1.5fr] gap-0"
+    :data-cell-id="cell.id"
+  >
     <!-- 上区（占 1.5）：支持注册组件或 HTML -->
     <CellSlotRenderer :slot-config="cell.topSlot" />
 

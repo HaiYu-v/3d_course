@@ -15,6 +15,7 @@ export interface HostInitPayload {
 }
 
 export interface DirectorFrameState {
+  frame?: number
   timeMs: number
   panX: number
   panY: number
@@ -22,6 +23,8 @@ export interface DirectorFrameState {
   tiltX: number
   tiltY: number
   standCellId?: string | null
+  view2D?: { cellId: string | null; progress: number }
+  cardTimes?: Record<string, number>
   aspectRatio?: StageAspectRatio
   subtitle?: string
   showGrid?: boolean

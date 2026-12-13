@@ -13,6 +13,7 @@ export interface ThreeCardRegistration {
 
 interface ActiveThreeEntry {
   id: string
+  cellId: string
   canvas: HTMLCanvasElement
   anchorEl?: HTMLElement | null
   ctx2d: CanvasRenderingContext2D | null
@@ -231,12 +232,13 @@ export function renderAllThreeCardsFrame(
   }
 }
 
-/** 导演时间轴确定性定帧：直接按指定时间 timeSec 同步渲染全部可见 3D 卡 */
+/** 导演时间轴确定性定帧：直接按指定时间 timeSec（或单卡独立编排时间 cardTimes[cellId]）同步渲染全部可见 3D 卡 */
 export function seekAllThreeCardsFrame(
   timeSec: number,
   liveTiltX: number,
   liveTiltY: number,
   liveScale: number,
+  cardTimes?: Record<string, number>,
 ) {
   lastLiveTiltX = liveTiltX
   lastLiveTiltY = liveTiltY
@@ -245,7 +247,11 @@ export function seekAllThreeCardsFrame(
 
   for (const entry of entries.values()) {
     if (!isNearViewport(entry.canvas)) continue
-    entry.elapsed = Math.max(0, timeSec)
+    const overrideSec =
+      cardTimes && entry.cellId && typeof cardTimes[entry.cellId] === 'number'
+        ? cardTimes[entry.cellId]
+        : timeSec
+    entry.elapsed = Math.max(0, overrideSec)
     entry.lastTransformSig = buildTransformSignature(entry, liveTiltX, liveTiltY, liveScale)
     renderOneEntry(entry, -1, liveTiltX, liveTiltY, liveScale)
   }
@@ -317,8 +323,14 @@ export function registerThreeCard(reg: ThreeCardRegistration): () => void {
     reg.onError?.(err instanceof Error ? err.message : String(err))
   }
 
+  const resolvedCellId =
+    (reg.anchorEl?.closest('[data-cell-id]') as HTMLElement | null)?.dataset.cellId ||
+    (reg.canvas.closest('[data-cell-id]') as HTMLElement | null)?.dataset.cellId ||
+    ''
+
   const entry: ActiveThreeEntry = {
     id: reg.id,
+    cellId: resolvedCellId,
     canvas: reg.canvas,
     anchorEl: reg.anchorEl,
     ctx2d: reg.canvas.getContext('2d'),
