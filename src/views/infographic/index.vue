@@ -544,6 +544,13 @@ function endCanvasDrag() {
 
 function handleWindowPointerDown(e: PointerEvent) {
   if (e.button === 0) isLeftButtonDown = true
+  // 卡片起立后，点击卡片外的任意区域立即失焦取消起立
+  if (store.panelState === 'stood' && !store.isTransitioning) {
+    const target = e.target as HTMLElement | null
+    if (!target?.closest('.pop-stage')) {
+      resetToIdle()
+    }
+  }
 }
 
 function handleWindowPointerUp(e: PointerEvent) {
@@ -585,6 +592,9 @@ function handleWindowBlur() {
   isLeftButtonDown = false
   pressedKeys.clear()
   endCanvasDrag()
+  if (store.panelState === 'stood') {
+    resetToIdle()
+  }
 }
 
 function handleViewportWheel(e: WheelEvent) {
