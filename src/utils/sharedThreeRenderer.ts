@@ -148,6 +148,9 @@ function renderOneEntry(
     const fovRad = 2 * Math.atan(cssH / (2 * localPersp))
     entry.camera.fov = (fovRad * 180) / Math.PI
     entry.camera.aspect = cssW / cssH
+    // 动态适配 near / far 裁剪面：低缩放（如 10%）时 camDist 可达数百，避免掉出远裁剪面导致 3D 消失，同时保持高深度精度
+    entry.camera.near = Math.max(0.1, camDist * 0.05)
+    entry.camera.far = Math.max(500, camDist * 5)
 
     // 逆向应用 CSS rotateX(tiltX) rotateY(tiltY) 得到相机在画板 XY+Z 局部坐标系下的精确姿态
     // 右手系中 +tiltXRad 将相机置于 -Y/+Z 处，使沿 +Z 生长的 3D 物体朝画面上方立体伸出
@@ -230,7 +233,7 @@ export function registerThreeCard(reg: ThreeCardRegistration): () => void {
   unregisterThreeCard(reg.id)
 
   const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(16, 16 / 9, 0.1, 100)
+  const camera = new THREE.PerspectiveCamera(16, 16 / 9, 0.1, 5000)
   camera.position.set(0, -14.5 * Math.sin(0.49), 14.5 * Math.cos(0.49))
   camera.up.set(0, Math.cos(0.49), Math.sin(0.49))
   camera.lookAt(0, 0, 0)
