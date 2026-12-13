@@ -1,0 +1,31 @@
+{
+  "id": "3d-vs-workbench",
+  "name": "3D 透视信息图工作台",
+  "version": "1.0.0",
+  "description": "在画布工作区直接交互式渲染和预览 3D 透视信息图",
+  "author": "3d-vs-workbench",
+  "ui": {
+    "entry": "ui/index.html"
+  },
+  "nodes": [
+    {
+      "key": "stage",
+      "title": "3D 信息图工作台",
+      "description": "直接在画布工作区中交互式渲染和编辑 3D 透视信息图",
+      "category": "transform",
+      "width": 680,
+      "runner": "passthrough",
+      "uiView": {
+        "mode": "inline",
+        "height": 420
+      },
+      "inputs": [
+        { "id": "schema", "label": "场景 JSON", "type": "TEXT", "optional": true }
+      ],
+      "outputs": [
+        { "id": "schema", "label": "场景 JSON", "type": "TEXT" }
+      ],
+      "widgets": []
+    }
+  ]
+}
