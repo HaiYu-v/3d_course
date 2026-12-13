@@ -93,8 +93,12 @@ function renderOneEntry(entry: ActiveThreeEntry, dt: number) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2)
   const cssW = Math.max(120, Math.round(entry.canvas.clientWidth || 480))
   const cssH = Math.max(80, Math.round(entry.canvas.clientHeight || 340))
-  const pxW = Math.round(cssW * dpr)
-  const pxH = Math.round(cssH * dpr)
+  const canvasRect = entry.canvas.getBoundingClientRect()
+  const exactScale = entry.getScale ? entry.getScale() : canvasRect.width / cssW
+  const scale = Math.max(0.15, exactScale || 1)
+  const renderDpr = Math.min(2.5, dpr * Math.max(1, scale))
+  const pxW = Math.round(cssW * renderDpr)
+  const pxH = Math.round(cssH * renderDpr)
 
   if (entry.canvas.width !== pxW || entry.canvas.height !== pxH) {
     entry.canvas.width = pxW
@@ -106,16 +110,12 @@ function renderOneEntry(entry: ActiveThreeEntry, dt: number) {
   renderer.setSize(pxW, pxH, false)
 
   // 严格以 XY 平面为 2D 画板平面（z = 0），+Z 轴为垂直画板向上长出的高度轴
-  // 直接以虚线底座 anchorEl 的真实屏幕中心作为原点，配合精确 finalScale 与全轴离轴投影，
-  // 确保任意倾角（0°~50°）、任意缩放（40%~220%）与任意平移下，三轴 100% 像素级重合
+  // CSS scale(s) 仅缩放 XY 而不缩放 Z 深度，因此卡片局部坐标系下的等效透视距离恒为 CSS_PERSPECTIVE_PX (1450px)
   if (!entry.camera.userData?.customCamera) {
     const tiltDeg = entry.getTiltX ? entry.getTiltX() : 28
     const tiltRad = (tiltDeg * Math.PI) / 180
-    const canvasRect = entry.canvas.getBoundingClientRect()
     const anchorRect = entry.anchorEl ? entry.anchorEl.getBoundingClientRect() : canvasRect
-    const exactScale = entry.getScale ? entry.getScale() : canvasRect.width / cssW
-    const scale = Math.max(0.15, exactScale || 1)
-    const localPersp = CSS_PERSPECTIVE_PX / scale
+    const localPersp = CSS_PERSPECTIVE_PX
     const camDist = localPersp / PX_PER_UNIT
 
     // CSS XYZ 坐标轴的真实屏幕原点（虚线底座正中心）
@@ -146,8 +146,8 @@ function renderOneEntry(entry: ActiveThreeEntry, dt: number) {
     entry.camera.lookAt(camX, camY + sinT, camZ - cosT)
 
     // 离轴投影补偿：将 Three.js 原点 (0,0,0) 精准钉在画布 (originRatioX, originRatioY) 处
-    const offsetX = (localDx - (originRatioX - 0.5) * cssW) * dpr
-    const offsetY = (localDy - (originRatioY - 0.5) * cssH) * dpr
+    const offsetX = (localDx - (originRatioX - 0.5) * cssW) * renderDpr
+    const offsetY = (localDy - (originRatioY - 0.5) * cssH) * renderDpr
     entry.camera.setViewOffset(pxW, pxH, offsetX, offsetY, pxW, pxH)
   } else {
     entry.camera.aspect = cssW / cssH
