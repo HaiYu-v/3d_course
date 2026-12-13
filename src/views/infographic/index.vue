@@ -344,8 +344,9 @@ function cancelPanAnim() {
 function panToNode(index: number, smooth = true) {
   cancelPanAnim()
   activeChapterIndex.value = index
+  const node = store.sceneData.timelineNodes[index]
   const targetX = computeNodeCenterPanX(index)
-  const targetY = PAN_DEFAULT.y
+  const targetY = node?.topBoard && node?.bottomBoard ? 0 : PAN_DEFAULT.y
 
   if (!smooth) {
     store.setPan(targetX, targetY)
@@ -376,8 +377,9 @@ function panToNode(index: number, smooth = true) {
 function updateBaseScale() {
   const sw = stageShellRef.value?.clientWidth || window.innerWidth
   const sh = stageShellRef.value?.clientHeight || window.innerHeight
+  const hasBothBoards = store.sceneData.timelineNodes.some((n) => n.topBoard && n.bottomBoard)
   const scaleW = (sw * 0.8) / 1160
-  const scaleH = (sh * 0.86) / 980
+  const scaleH = (sh * 0.86) / (hasBothBoards ? 1320 : 980)
   store.setBaseScale(Math.min(scaleW, scaleH))
   cellRefs.forEach((c) => c.syncScale())
   stage2DRef.value?.syncScale()
@@ -872,6 +874,7 @@ onMounted(() => {
       store.setSceneData(schema)
       nextTick(() => {
         syncingFromHost = false
+        updateBaseScale()
         panToNode(0, false)
       })
     } else if (embeddedInHost) {

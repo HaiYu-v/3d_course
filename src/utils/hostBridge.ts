@@ -43,11 +43,11 @@ export function setupHostBridge(onInit: (payload: HostInitPayload) => void): () 
     if (!data || typeof data !== 'object' || data.type !== 'cf:init') return
     const outputs = (data.outputs ?? {}) as Record<string, unknown>
     const inputs = (data.inputs ?? {}) as Record<string, unknown>
-    // 优先加载节点已保存的编辑稿，其次加载上游连线输入的 Schema
+    // 上游连线输入优先于节点旧缓存，确保上游「卡片列表」更新时工作台实时同步
     const schema =
-      tryParseSceneSchema(outputs.schema) ??
       tryParseSceneSchema(inputs.schema) ??
-      tryParseSceneSchema(inputs.TEXT)
+      tryParseSceneSchema(inputs.TEXT) ??
+      tryParseSceneSchema(outputs.schema)
     onInit({
       schema: schema ?? undefined,
       nodeId: typeof data.nodeId === 'string' ? data.nodeId : undefined,
