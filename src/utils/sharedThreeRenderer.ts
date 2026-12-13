@@ -16,6 +16,7 @@ interface ActiveThreeEntry {
   camera: THREE.PerspectiveCamera
   updateFn: ((t: number, dt: number) => void) | null
   getTiltX?: () => number
+  lastTiltX: number
   elapsed: number
 }
 
@@ -24,10 +25,11 @@ let sharedRenderer: THREE.WebGLRenderer | null = null
 let rafId = 0
 let lastTick = 0
 
-/** 与 CSS .viewport-3d 的 perspective: 1450px 保持一致（1 Three.js unit = 100 CSS px） */
+/** 与 CSS .viewport-3d 的 perspective: 1450px 保持一致（1 Three.js unit = 125 CSS px，保证模型稳收在卡片框内） */
 const CSS_PERSPECTIVE_PX = 1450
-const PX_PER_UNIT = 100
-const CAM_DIST_UNITS = CSS_PERSPECTIVE_PX / PX_PER_UNIT // 14.5 units
+const PX_PER_UNIT = 125
+const CAM_DIST_UNITS = CSS_PERSPECTIVE_PX / PX_PER_UNIT // 11.6 units
+const CANVAS_HEIGHT_RATIO = 1.12
 
 function getRenderer(): THREE.WebGLRenderer {
   if (!sharedRenderer) {
@@ -112,10 +114,11 @@ function renderOneEntry(entry: ActiveThreeEntry, dt: number) {
     entry.camera.up.set(0, Math.cos(tiltRad), Math.sin(tiltRad))
     entry.camera.lookAt(0, 0, 0)
 
-    // 画布高度为虚线底座的 1.25 倍，将 XY 原点 (0,0,0) 精确对齐到虚线底座投影中心
-    const targetBottomRatio = (0.5 * Math.cos(tiltRad)) / 1.25
+    // 画布高度为虚线底座的 1.12 倍，将 XY 原点 (0,0,0) 精确对齐到虚线底座投影中心
+    const targetBottomRatio = (0.5 * Math.cos(tiltRad)) / CANVAS_HEIGHT_RATIO
     const offsetY = -(0.5 - targetBottomRatio) * pxH
     entry.camera.setViewOffset(pxW, pxH, 0, offsetY, pxW, pxH)
+    entry.lastTiltX = tiltDeg
   } else {
     entry.camera.aspect = cssW / cssH
     entry.camera.clearViewOffset()
@@ -143,13 +146,16 @@ function tick(now: number) {
   }
   if (!lastTick) lastTick = now
   const dtMs = now - lastTick
-  if (dtMs >= 33) {
-    lastTick = now
-    const dtSec = Math.min(0.1, dtMs / 1000)
-    for (const entry of entries.values()) {
-      if (isNearViewport(entry.canvas)) {
-        renderOneEntry(entry, dtSec)
-      }
+  const need30Fps = dtMs >= 33
+  if (need30Fps) lastTick = now
+  const dtSec = need30Fps ? Math.min(0.1, dtMs / 1000) : 0
+
+  for (const entry of entries.values()) {
+    if (!isNearViewport(entry.canvas)) continue
+    const curTilt = entry.getTiltX ? entry.getTiltX() : 28
+    // 倾角变化时 60fps 零延迟立即重绘，彻底消除滚轮切倾角时的虚影
+    if (curTilt !== entry.lastTiltX || need30Fps) {
+      renderOneEntry(entry, need30Fps ? dtSec : 0)
     }
   }
   rafId = requestAnimationFrame(tick)
@@ -215,6 +221,7 @@ export function registerThreeCard(reg: ThreeCardRegistration): () => void {
     camera,
     updateFn,
     getTiltX: reg.getTiltX,
+    lastTiltX: -1,
     elapsed: 0,
   }
   entries.set(reg.id, entry)
