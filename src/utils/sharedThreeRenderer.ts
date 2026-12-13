@@ -37,6 +37,70 @@ let lastLiveTiltY = 0
 let lastLiveScale = 1
 /** 导演时间轴中已显式编排了「卡片动效」的卡片时间表；凡在此表内的卡片严格按编排定帧，不再自由自增播放 */
 let controlledCardTimes: Record<string, number> = {}
+/** 单卡独立子动效通道时间表：controlledCardAnimTimes[cellId][levelOrLabel] = localSec */
+let controlledCardAnimTimes: Record<string, Record<string, number>> = {}
+
+/**
+ * 自动将 return (t, dt) => { ... // @anim ... } 内部各个 @anim 标注块的时间变量隔离，
+ * 使同一张 3D 卡片里的不同子动效能够完全独立启动、独立变速、互不干扰。
+ */
+function instrumentThreeAnimBlocks(code: string): string {
+  const retRegex = /return\s*\(\s*([a-zA-Z_$][\w$]*)(\s*,\s*[a-zA-Z_$][\w$]*)?\s*\)\s*=>\s*\{/g
+  let lastMatch: RegExpExecArray | null = null
+  let m: RegExpExecArray | null
+  while ((m = retRegex.exec(code)) !== null) {
+    lastMatch = m
+  }
+  if (!lastMatch) return code
+
+  const tVar = lastMatch[1]!
+  const dtParam = lastMatch[2] || ''
+  const bodyStart = lastMatch.index + lastMatch[0].length
+  const closeIdx = code.lastIndexOf('}')
+  if (closeIdx <= bodyStart) return code
+
+  const body = code.slice(bodyStart, closeIdx)
+  const lines = body.split(/\r?\n/)
+  const animLineRegex = /^\s*\/\/\s*@anim\s+(?:(\d+(?:\.\d+){0,2})\s+)?(.+?)(?:\s*\[[^\]]+\])?\s*$/i
+
+  const sections: Array<{ level: string; label: string; lines: string[] }> = []
+  const preamble: string[] = []
+  let current: { level: string; label: string; lines: string[] } | null = null
+
+  for (const line of lines) {
+    const am = line.match(animLineRegex)
+    if (am && am[2]) {
+      current = { level: am[1] || String(sections.length + 1), label: am[2].trim(), lines: [] }
+      sections.push(current)
+    } else if (current) {
+      current.lines.push(line)
+    } else {
+      preamble.push(line)
+    }
+  }
+
+  // 没有 @anim 块在 return(t) 内部则不改写
+  if (sections.length === 0) return code
+
+  const preambleText = preamble.join('\n')
+  const rewrittenBlocks = sections.map((sec) => {
+    return [
+      '  {',
+      `    const ${tVar} = __getAnimTime(${JSON.stringify(sec.level)}, ${JSON.stringify(sec.label)}, __globalT);`,
+      preambleText,
+      ...sec.lines,
+      '  }',
+    ].join('\n')
+  })
+
+  return (
+    code.slice(0, lastMatch.index) +
+    `return (__globalT${dtParam}) => {\n` +
+    rewrittenBlocks.join('\n') +
+    '\n}' +
+    code.slice(closeIdx + 1)
+  )
+}
 
 /** 与 CSS .viewport-3d 的 perspective: 1450px 保持一致；单位比例按卡片宽度自适应（卡片宽 = 5.4 units） */
 const CSS_PERSPECTIVE_PX = 1450
@@ -239,14 +303,18 @@ export function renderAllThreeCardsFrame(
     if (!isNearViewport(entry.canvas)) continue
     const cid = ensureEntryCellId(entry)
     const isControlled = Boolean(
-      cid && Object.prototype.hasOwnProperty.call(controlledCardTimes, cid),
+      cid &&
+        (Object.prototype.hasOwnProperty.call(controlledCardTimes, cid) ||
+          Object.prototype.hasOwnProperty.call(controlledCardAnimTimes, cid)),
     )
     const sig = buildTransformSignature(entry, liveTiltX, liveTiltY, liveScale)
     if (isControlled) {
-      const targetSec = Math.max(0, controlledCardTimes[cid]!)
-      if (sig !== entry.lastTransformSig || Math.abs(entry.elapsed - targetSec) > 0.0005) {
+      const targetSec = Math.max(0, controlledCardTimes[cid] ?? 0)
+      const animSig = JSON.stringify(controlledCardAnimTimes[cid] || {})
+      const fullSig = `${sig}|${animSig}`
+      if (fullSig !== entry.lastTransformSig || Math.abs(entry.elapsed - targetSec) > 0.0005) {
         entry.elapsed = targetSec
-        entry.lastTransformSig = sig
+        entry.lastTransformSig = fullSig
         renderOneEntry(entry, -1, liveTiltX, liveTiltY, liveScale)
       }
     } else if (sig !== entry.lastTransformSig || needAnimTick) {
@@ -256,18 +324,20 @@ export function renderAllThreeCardsFrame(
   }
 }
 
-/** 导演时间轴确定性定帧：直接按指定时间 timeSec（或单卡独立编排时间 cardTimes[cellId]）同步渲染全部可见 3D 卡 */
+/** 导演时间轴确定性定帧：直接按指定时间 timeSec（或单卡独立编排时间 cardTimes / cardAnimTimes）同步渲染全部可见 3D 卡 */
 export function seekAllThreeCardsFrame(
   timeSec: number,
   liveTiltX: number,
   liveTiltY: number,
   liveScale: number,
   cardTimes?: Record<string, number>,
+  cardAnimTimes?: Record<string, Record<string, number>>,
 ) {
   lastLiveTiltX = liveTiltX
   lastLiveTiltY = liveTiltY
   lastLiveScale = liveScale
   controlledCardTimes = cardTimes ? { ...cardTimes } : {}
+  controlledCardAnimTimes = cardAnimTimes ? { ...cardAnimTimes } : {}
   if (entries.size === 0) return
 
   for (const entry of entries.values()) {
@@ -278,7 +348,8 @@ export function seekAllThreeCardsFrame(
     )
     const overrideSec = hasOverride ? cardTimes![cid]! : timeSec
     entry.elapsed = Math.max(0, overrideSec)
-    entry.lastTransformSig = buildTransformSignature(entry, liveTiltX, liveTiltY, liveScale)
+    const animSig = cid && cardAnimTimes?.[cid] ? JSON.stringify(cardAnimTimes[cid]) : ''
+    entry.lastTransformSig = `${buildTransformSignature(entry, liveTiltX, liveTiltY, liveScale)}|${animSig}`
     renderOneEntry(entry, -1, liveTiltX, liveTiltY, liveScale)
   }
 }
@@ -322,24 +393,73 @@ export function registerThreeCard(reg: ThreeCardRegistration): () => void {
   axesHelper.visible = Boolean(reg.getShowAxes?.())
   scene.add(axesHelper)
 
+  const resolvedCellId =
+    reg.cellId ||
+    (reg.anchorEl?.closest('[data-cell-id]') as HTMLElement | null)?.dataset.cellId ||
+    (reg.canvas.closest('[data-cell-id]') as HTMLElement | null)?.dataset.cellId ||
+    ''
+
+  // 为当前 3D 卡片生成独立的 @anim 通道时间查询器
+  const getAnimTimeForThisCard = (level: string, label: string, globalT: number): number => {
+    const cid =
+      resolvedCellId ||
+      (reg.anchorEl?.closest('[data-cell-id]') as HTMLElement | null)?.dataset.cellId ||
+      (reg.canvas.closest('[data-cell-id]') as HTMLElement | null)?.dataset.cellId ||
+      ''
+    const channels = cid ? controlledCardAnimTimes[cid] : undefined
+    // 未编排该卡时：所有子动效自由跟随全局时间播放
+    if (!channels) return globalT
+    // 编排了整卡 '*' 时：所有子动效跟随整卡变速时间
+    if (typeof channels['*'] === 'number') return channels['*']
+    // 编排了具体子动效时：仅被编排的通道按自身时间播放，未编排的通道冻结在 0
+    if (typeof channels[level] === 'number') return channels[level]
+    if (typeof channels[label] === 'number') return channels[label]
+    return 0
+  }
+
   let updateFn: ((t: number, dt: number) => void) | null = null
   try {
     const cleaned = reg.code
       .replace(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
       .trim()
-    const factory = new Function('THREE', 'scene', 'camera', 'width', 'height', cleaned) as (
+    const instrumented = instrumentThreeAnimBlocks(cleaned)
+    let factory: (
       three: typeof THREE,
       sc: THREE.Scene,
       cam: THREE.PerspectiveCamera,
       w: number,
       h: number,
+      getAnimTime: (level: string, label: string, globalT: number) => number,
     ) => unknown
+    try {
+      factory = new Function(
+        'THREE',
+        'scene',
+        'camera',
+        'width',
+        'height',
+        '__getAnimTime',
+        instrumented,
+      ) as typeof factory
+    } catch {
+      // 若特殊语法导致自动隔离编译失败，安全回退至原始代码
+      factory = new Function(
+        'THREE',
+        'scene',
+        'camera',
+        'width',
+        'height',
+        '__getAnimTime',
+        cleaned,
+      ) as typeof factory
+    }
     const ret = factory(
       THREE,
       scene,
       camera,
       reg.canvas.clientWidth || 480,
       reg.canvas.clientHeight || 340,
+      getAnimTimeForThisCard,
     )
     if (typeof ret === 'function') {
       updateFn = ret as (t: number, dt: number) => void
@@ -348,12 +468,6 @@ export function registerThreeCard(reg: ThreeCardRegistration): () => void {
   } catch (err) {
     reg.onError?.(err instanceof Error ? err.message : String(err))
   }
-
-  const resolvedCellId =
-    reg.cellId ||
-    (reg.anchorEl?.closest('[data-cell-id]') as HTMLElement | null)?.dataset.cellId ||
-    (reg.canvas.closest('[data-cell-id]') as HTMLElement | null)?.dataset.cellId ||
-    ''
 
   const entry: ActiveThreeEntry = {
     id: reg.id,

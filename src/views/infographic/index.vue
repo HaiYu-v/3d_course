@@ -1038,12 +1038,12 @@ function applyDirectorFrame(state: DirectorFrameState) {
     worldPlaneRef.value.style.transform = nextTransform
   }
 
-  // 同步驱动 Three.js 3D 卡确定性定帧（支持每张卡独立 cardTimes），并在下一帧再补一次精确同步避免 layout 滞后
+  // 同步驱动 Three.js 3D 卡确定性定帧（支持每张卡独立 cardTimes 与多子动效独立通道 cardAnimTimes）
   const timeSec = Math.max(0, (state.timeMs || 0) / 1000)
-  seekAllThreeCardsFrame(timeSec, clampedTiltX, store.settings.tiltY, finalScale, state.cardTimes)
+  seekAllThreeCardsFrame(timeSec, clampedTiltX, store.settings.tiltY, finalScale, state.cardTimes, state.cardAnimTimes)
   if (!isExportMode) {
     requestAnimationFrame(() => {
-      seekAllThreeCardsFrame(timeSec, clampedTiltX, store.settings.tiltY, finalScale, state.cardTimes)
+      seekAllThreeCardsFrame(timeSec, clampedTiltX, store.settings.tiltY, finalScale, state.cardTimes, state.cardAnimTimes)
     })
   }
 

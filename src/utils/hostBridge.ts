@@ -25,6 +25,7 @@ export interface DirectorFrameState {
   standCellId?: string | null
   view2D?: { cellId: string | null; progress: number }
   cardTimes?: Record<string, number>
+  cardAnimTimes?: Record<string, Record<string, number>>
   aspectRatio?: StageAspectRatio
   subtitle?: string
   showGrid?: boolean
