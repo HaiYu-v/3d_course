@@ -5,6 +5,45 @@
     class="stage-shell relative overflow-hidden bg-floor"
     :style="stageCssVars"
   >
+    <!-- 宿主插件模式：左上角回写画布按钮 -->
+    <div
+      v-if="embeddedInHost"
+      class="pointer-events-auto absolute left-4 top-4 z-[45] flex items-center gap-2"
+      @click.stop
+    >
+      <a-button type="primary" shape="round" size="small" @click="handleSaveToHost">
+        保存到画布节点
+      </a-button>
+    </div>
+
+    <!-- 顶部居中：4 章快捷镜头导航栏（Ant Design Button 胶囊组，丝滑平滑漫游至目标章节） -->
+    <nav
+      class="chapter-nav-bar pointer-events-none absolute inset-x-0 top-4 z-[42] flex justify-center transition-opacity duration-200"
+      :class="store.panelState === '2d' ? 'opacity-0' : 'opacity-100'"
+      aria-label="Java 章节快捷跳转"
+      @click.stop
+    >
+      <div
+        class="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-ink-dark/15 bg-white/90 px-2 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.08)] backdrop-blur-md"
+      >
+        <a-button
+          v-for="(node, idx) in store.sceneData.timelineNodes"
+          :key="`nav-${node.id}`"
+          shape="round"
+          size="small"
+          class="h-7 border-0 px-3 text-[11.5px] font-bold transition-all"
+          :class="
+            activeChapterIndex === idx
+              ? 'bg-ink-dark text-white shadow-sm hover:bg-ink-dark hover:text-white'
+              : 'bg-transparent text-ink-muted hover:bg-black/[0.05] hover:text-ink-dark'
+          "
+          @click="panToNode(idx, true)"
+        >
+          {{ node.shortLabel || node.title }}
+        </a-button>
+      </div>
+    </nav>
+
     <!-- 右上角：可折叠场景与数据设置面板 -->
     <SettingsDrawer
       :hidden="store.panelState === '2d'"
@@ -27,133 +66,120 @@
       @click="handleViewportClick"
       @dragstart.prevent
     >
-      <!-- 3D 世界平面：承载无限网格地面、上下盒子与分段线 -->
+      <!-- 3D 世界平面：沿水平时间轴横向排布 4 章节点，每个节点上下各分布一个盒子 -->
       <div
         ref="worldPlaneRef"
-        class="preserve-3d relative flex w-[1160px] flex-col items-center gap-0"
+        class="preserve-3d relative flex w-max flex-col items-center gap-0"
         :style="{ transform: worldPlaneTransform }"
       >
-        <!-- 无限浅色正方形网格地面 -->
+        <!-- 无限浅色正方形网格地面（完整覆盖 4 章横向漫游范围） -->
         <div
-          class="grid-floor-bg pointer-events-none absolute -left-[2400px] -top-[2200px] h-[5800px] w-[5960px] transition-opacity duration-300"
+          class="grid-floor-bg pointer-events-none absolute -left-[6000px] -top-[2800px] h-[7200px] w-[18000px] transition-opacity duration-300"
           :class="store.settings.grid ? 'opacity-100' : 'opacity-0'"
           aria-hidden="true"
         ></div>
 
-        <!-- 上方盒子：BOX 01 · 能力拆解（2 张 16:9 界面卡 + 2 张 3D 柱状图底座） -->
-        <section
-          class="board board-surface preserve-3d relative w-full cursor-default rounded-[26px] bg-board px-9 pb-[30px] pt-7"
-          aria-label="上方盒子：工程实现与主动理解"
-        >
-          <!-- 上半区：双 16:9 可展开对比卡片 -->
-          <div class="top-section-divider preserve-3d relative grid grid-cols-2 gap-11">
-            <ExpandableCard
-              v-for="panel in topBoardPanels"
-              :key="panel.id"
-              :ref="(el) => setCardRef(panel.code, el)"
-              :panel="panel"
-              :is-stood="store.panelState === 'stood' && store.activePanelCode === panel.code"
-              :is-hidden-in2-d="hidden2DCardCode === panel.code"
+        <!-- 上半区：时间轴上方盒子列表（底边对齐时间轴，按节点 gapGrids 精确控距） -->
+        <div class="preserve-3d flex items-end">
+          <div
+            v-for="(node, idx) in store.sceneData.timelineNodes"
+            :key="`top-${node.id}`"
+            class="preserve-3d flex w-[1160px] shrink-0 justify-center"
+            :style="getNodeOffsetStyle(idx, node.gapGrids)"
+          >
+            <BoardSection
+              v-if="node.topBoard"
+              :board="node.topBoard"
+              :panel-state="store.panelState"
+              :active-cell-id="store.activeCellId"
+              :hidden2-d-cell-id="hidden2DCellId"
               :is-flat="store.isFlat"
-              :register-canvas="registerCanvas"
-              :unregister-canvas="unregisterCanvas"
-              @card-click="handleCardClick"
-            />
-          </div>
-
-          <!-- 中间：Zone 01 分隔带与指向箭头 -->
-          <div class="relative my-4 mb-[18px]">
-            <div class="mb-2.5 flex items-center gap-2.5">
-              <span
-                class="inline-flex items-center justify-center rounded-full bg-white px-[9px] py-[2px] font-mono text-[10px] font-extrabold tracking-[0.04em] text-ink-dark"
-                style="border: var(--bw-thin) solid #222222"
-              >
-                ZONE 01
-              </span>
-              <span class="font-mono text-[11px] font-semibold tracking-[0.02em] text-[#52525b]">
-                工程实现 (GIT 代码)   VS   主动理解 (OPUS 4.5 实录)
-              </span>
-            </div>
-
-            <div class="dashed-track-line relative flex h-[18px] w-full items-center">
-              <!-- 左侧上指箭头 -->
-              <div
-                class="absolute -top-3 flex h-7 w-7 -translate-x-1/2 items-center justify-center bg-white text-ink-dark"
-                style="left: calc(25% - 11px)"
-                aria-hidden="true"
-              >
-                <svg width="20" height="22" viewBox="0 0 20 22" fill="none">
-                  <path d="M10 19V3M10 3L4 9M10 3L16 9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-              </div>
-              <!-- 右侧上指箭头 -->
-              <div
-                class="absolute -top-3 flex h-7 w-7 -translate-x-1/2 items-center justify-center bg-white text-emeraldBrand"
-                style="left: calc(75% + 11px)"
-                aria-hidden="true"
-              >
-                <svg width="20" height="22" viewBox="0 0 20 22" fill="none">
-                  <path d="M10 19V3M10 3L4 9M10 3L16 9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-              </div>
-            </div>
-          </div>
-
-          <!-- 下半区：双模型 3D 立体柱状图对比底座 -->
-          <div class="preserve-3d grid grid-cols-2 gap-11">
-            <PillarModelBox
-              v-for="modelBox in MODEL_BOXES"
-              :key="modelBox.id"
-              :model-box="modelBox"
               :pillars="store.pillars"
               :animated-heights="animatedPillarHeights"
+              :register-canvas="registerCanvas"
+              :unregister-canvas="unregisterCanvas"
+              :on-cell-ref="setCellRef"
+              @card-click="handleCardClick"
             />
-          </div>
-        </section>
-
-        <!-- 贯穿画布的水平分段线 -->
-        <div
-          class="canvas-divider-line pointer-events-none relative flex h-[86px] w-[2400px] items-center justify-center"
-          style="transform: translateZ(1px)"
-          aria-hidden="true"
-        >
-          <div
-            class="relative z-[2] inline-flex items-center gap-2.5 rounded-full bg-white/95 px-[18px] py-1.5 font-mono text-[11px] font-extrabold tracking-[0.06em] text-ink-dark shadow-[0_6px_18px_rgba(0,0,0,0.05)]"
-            style="border: var(--bw-card) solid rgba(24, 24, 27, 0.18)"
-          >
-            <span class="h-[7px] w-[7px] rounded-full bg-emeraldBrand-bright"></span>
-            <span>DIVIDER · BOX 01 能力拆解 · BOX 02 实战对比</span>
           </div>
         </div>
 
-        <!-- 下方盒子：BOX 02 · 实战对比（另外两张 16:9 卡片） -->
-        <section
-          class="board board-surface preserve-3d relative w-full cursor-default rounded-[26px] bg-board px-9 pb-[30px] pt-7"
-          aria-label="下方盒子：实战对比"
+        <!-- 中央贯穿画布的水平时间轴（每个节点精准对齐上下盒子中心） -->
+        <div
+          class="pointer-events-none relative flex h-[96px] w-full items-center justify-center"
+          style="transform: translateZ(1px)"
+          aria-hidden="true"
         >
-          <div class="top-section-divider preserve-3d relative grid grid-cols-2 gap-11">
-            <ExpandableCard
-              v-for="panel in bottomBoardPanels"
-              :key="panel.id"
-              :ref="(el) => setCardRef(panel.code, el)"
-              :panel="panel"
-              :is-stood="store.panelState === 'stood' && store.activePanelCode === panel.code"
-              :is-hidden-in2-d="hidden2DCardCode === panel.code"
+          <!-- 向左右无限延伸的水平时间轴虚线 -->
+          <div
+            class="pointer-events-none absolute left-[-2400px] right-[-2400px] top-1/2"
+            style="border-top: var(--bw-board) dashed rgba(24, 24, 27, 0.2)"
+          ></div>
+
+          <!-- 与上下盒子严格对齐的水平时间节点（支持自定义 HTML/组件，按 gapGrids 控距） -->
+          <div class="relative z-[2] flex items-center">
+            <div
+              v-for="(node, idx) in store.sceneData.timelineNodes"
+              :key="`axis-${node.id}`"
+              class="flex w-[1160px] shrink-0 items-center justify-center"
+              :style="getNodeOffsetStyle(idx, node.gapGrids)"
+            >
+              <!-- 自定义时间轴节点槽位（HTML 或注册组件） -->
+              <div v-if="node.axisSlot" class="inline-flex items-center justify-center">
+                <CellSlotRenderer :slot-config="node.axisSlot" align-center />
+              </div>
+              <!-- 默认时间轴节点胶囊 -->
+              <div
+                v-else
+                class="inline-flex items-center gap-2.5 rounded-full bg-white/95 px-5 py-2 font-mono text-[11.5px] font-extrabold tracking-[0.05em] text-ink-dark shadow-[0_6px_18px_rgba(0,0,0,0.06)]"
+                style="border: var(--bw-card) solid rgba(24, 24, 27, 0.2)"
+              >
+                <span
+                  class="h-2 w-2 rounded-full"
+                  :class="node.active ? 'bg-emeraldBrand-bright' : 'bg-ink-dark/40'"
+                ></span>
+                <span class="rounded-full bg-ink-dark px-2 py-0.5 text-[10.5px] text-white">
+                  {{ node.time }}
+                </span>
+                <span>{{ node.title }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 下半区：时间轴下方盒子列表（顶边对齐时间轴，按节点 gapGrids 精确控距） -->
+        <div class="preserve-3d flex items-start">
+          <div
+            v-for="(node, idx) in store.sceneData.timelineNodes"
+            :key="`bottom-${node.id}`"
+            class="preserve-3d flex w-[1160px] shrink-0 justify-center"
+            :style="getNodeOffsetStyle(idx, node.gapGrids)"
+          >
+            <BoardSection
+              v-if="node.bottomBoard"
+              :board="node.bottomBoard"
+              :panel-state="store.panelState"
+              :active-cell-id="store.activeCellId"
+              :hidden2-d-cell-id="hidden2DCellId"
               :is-flat="store.isFlat"
+              :pillars="store.pillars"
+              :animated-heights="animatedPillarHeights"
               :register-canvas="registerCanvas"
               :unregister-canvas="unregisterCanvas"
+              :on-cell-ref="setCellRef"
               @card-click="handleCardClick"
             />
           </div>
-        </section>
+        </div>
       </div>
     </main>
 
-    <!-- 全屏 2D 展开层 -->
+    <!-- 全屏 2D 展开层（按数据自动收集全部网页卡同源渲染） -->
     <Stage2DOverlay
       ref="stage2DRef"
       :open="stage2DOpen"
-      :active-slot="store.activePanelCode"
+      :active-cell-id="store.activeCellId"
+      :web-cells="store.webCells"
       :frame-transform="stage2DTransform"
       :register-canvas="registerCanvas"
       :unregister-canvas="unregisterCanvas"
@@ -163,44 +189,82 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { EXPANDABLE_PANELS, MODEL_BOXES } from '@/constants/infographic'
+import { BOARD_WIDTH_PX, DEFAULT_NODE_GAP_GRIDS, GRID_CELL_PX, PAN_DEFAULT } from '@/constants/infographic'
 import { scoreToPillarHeight, useInfographicStore } from '@/store/modules/infographic'
-import type { CanvasAnimationType, SceneTemplateCode } from '@/types/infographic'
+import type { CanvasAnimationType } from '@/types/infographic'
 import {
   createFoomParticles,
   drawFoomFrame,
   drawWaveFrame,
   stepFoomParticles
 } from '@/utils/canvasRenderer'
-import ExpandableCard from './components/ExpandableCard.vue'
+import {
+  createHeapObjects,
+  drawChmBucketsFrame,
+  drawJvmHeapFrame,
+  drawLruCacheFrame,
+  drawPerfTelemetryFrame,
+  drawThreadPoolFrame,
+  drawVirtualThreadFrame,
+  stepHeapObjects
+} from '@/utils/javaCanvasRenderer'
+import BoardCell from './components/BoardCell.vue'
+import BoardSection from './components/BoardSection.vue'
+import CellSlotRenderer from './components/CellSlotRenderer.vue'
 import PanHud from './components/PanHud.vue'
-import PillarModelBox from './components/PillarModelBox.vue'
 import SettingsDrawer from './components/SettingsDrawer.vue'
 import Stage2DOverlay from './components/Stage2DOverlay.vue'
 
 const store = useInfographicStore()
+
+const activeChapterIndex = ref(0)
+
+function getNodeOffsetStyle(index: number, gapGrids?: number) {
+  if (index === 0) return { marginLeft: '0px' }
+  const grids = Math.max(0, gapGrids ?? DEFAULT_NODE_GAP_GRIDS)
+  return { marginLeft: `${grids * GRID_CELL_PX}px` }
+}
+
+/** 计算指定章节节点在当前缩放比例下居中显示的 pan.x 偏移量 */
+function computeNodeCenterPanX(targetIndex: number): number {
+  const nodes = store.sceneData.timelineNodes
+  if (!nodes.length) return 0
+
+  let totalWidth = 0
+  const nodeCenters: number[] = []
+
+  nodes.forEach((node, idx) => {
+    if (idx > 0) {
+      totalWidth += Math.max(0, node.gapGrids ?? DEFAULT_NODE_GAP_GRIDS) * GRID_CELL_PX
+    }
+    nodeCenters.push(totalWidth + BOARD_WIDTH_PX / 2)
+    totalWidth += BOARD_WIDTH_PX
+  })
+
+  const clampedIdx = Math.max(0, Math.min(nodes.length - 1, targetIndex))
+  const offsetFromWorldCenter = nodeCenters[clampedIdx] - totalWidth / 2
+  const finalScale = store.settings.baseScale * store.settings.userScale
+  return -offsetFromWorldCenter * finalScale
+}
 
 const stageShellRef = ref<HTMLElement | null>(null)
 const viewportRef = ref<HTMLElement | null>(null)
 const worldPlaneRef = ref<HTMLElement | null>(null)
 const stage2DRef = ref<InstanceType<typeof Stage2DOverlay> | null>(null)
 
-const cardRefs = new Map<SceneTemplateCode, InstanceType<typeof ExpandableCard>>()
-function setCardRef(code: SceneTemplateCode, el: unknown) {
+const cellRefs = new Map<string, InstanceType<typeof BoardCell>>()
+function setCellRef(cellId: string, el: unknown) {
   if (el) {
-    cardRefs.set(code, el as InstanceType<typeof ExpandableCard>)
+    cellRefs.set(cellId, el as InstanceType<typeof BoardCell>)
   } else {
-    cardRefs.delete(code)
+    cellRefs.delete(cellId)
   }
 }
-
-const topBoardPanels = computed(() => EXPANDABLE_PANELS.filter((p) => p.boardCode === 'BOX_01'))
-const bottomBoardPanels = computed(() => EXPANDABLE_PANELS.filter((p) => p.boardCode === 'BOX_02'))
 
 // 2D 展开层状态
 const stage2DOpen = ref(false)
 const stage2DTransform = ref('')
-const hidden2DCardCode = ref<SceneTemplateCode | null>(null)
+const hidden2DCellId = ref<string | null>(null)
 
 // 3D 世界平面实时 transform
 const worldPlaneTransform = ref('')
@@ -232,7 +296,7 @@ const stageCssVars = computed(() => {
   } as Record<string, string>
 })
 
-// 画布拖拽、视差与待机呼吸状态
+// 画布拖拽、视差、平滑镜头与待机呼吸状态
 const dragState = {
   moved: false,
   startClientX: 0,
@@ -249,36 +313,84 @@ let breathBlend = 0
 let cameraRafId = 0
 let canvasRafId = 0
 let transitionRafId: number | null = null
+let panAnimRafId: number | null = null
 let pillarTimerId: number | null = null
 
-// 实时 Canvas 动效注册表
-const foomCanvasSet = new Set<HTMLCanvasElement>()
-const waveCanvasSet = new Set<HTMLCanvasElement>()
+// 实时 Canvas 动效注册表（按 canvasType 分组管理）
+const canvasRegistry: Record<CanvasAnimationType, Set<HTMLCanvasElement>> = {
+  foom: new Set(),
+  wave: new Set(),
+  jvmHeap: new Set(),
+  chmBuckets: new Set(),
+  lruCache: new Set(),
+  threadPool: new Set(),
+  virtualThread: new Set(),
+  perfWave: new Set()
+}
 const foomParticles = createFoomParticles(34)
+const heapObjects = createHeapObjects(42)
 let lastAnimTime = 0
 let animElapsed = 0
 
 function registerCanvas(type: CanvasAnimationType, el: HTMLCanvasElement) {
-  if (type === 'foom') foomCanvasSet.add(el)
-  else waveCanvasSet.add(el)
+  canvasRegistry[type]?.add(el)
 }
 
 function unregisterCanvas(type: CanvasAnimationType, el: HTMLCanvasElement) {
-  if (type === 'foom') foomCanvasSet.delete(el)
-  else waveCanvasSet.delete(el)
+  canvasRegistry[type]?.delete(el)
 }
 
 function markInteraction() {
   lastInteractionTime = performance.now()
 }
 
+function cancelPanAnim() {
+  if (panAnimRafId !== null) {
+    cancelAnimationFrame(panAnimRafId)
+    panAnimRafId = null
+  }
+}
+
+/** 平滑飞行镜头至指定章节节点 */
+function panToNode(index: number, smooth = true) {
+  cancelPanAnim()
+  activeChapterIndex.value = index
+  const targetX = computeNodeCenterPanX(index)
+  const targetY = PAN_DEFAULT.y
+
+  if (!smooth) {
+    store.setPan(targetX, targetY)
+    markInteraction()
+    return
+  }
+
+  const startX = store.pan.x
+  const startY = store.pan.y
+  const duration = 560
+  const startTime = performance.now()
+
+  function step(now: number) {
+    const rawT = Math.min(1, (now - startTime) / duration)
+    const p = easeInOutCubic(rawT)
+    store.setPan(startX + (targetX - startX) * p, startY + (targetY - startY) * p)
+    markInteraction()
+    if (rawT < 1) {
+      panAnimRafId = requestAnimationFrame(step)
+    } else {
+      panAnimRafId = null
+    }
+  }
+
+  panAnimRafId = requestAnimationFrame(step)
+}
+
 function updateBaseScale() {
   const sw = stageShellRef.value?.clientWidth || window.innerWidth
   const sh = stageShellRef.value?.clientHeight || window.innerHeight
   const scaleW = (sw * 0.8) / 1160
-  const scaleH = (sh * 0.86) / 760
+  const scaleH = (sh * 0.86) / 980
   store.setBaseScale(Math.min(scaleW, scaleH))
-  cardRefs.forEach((c) => c.syncScale())
+  cellRefs.forEach((c) => c.syncScale())
   stage2DRef.value?.syncScale()
 }
 
@@ -299,25 +411,25 @@ function computeFrameTransformFromCard(cardEl: HTMLElement) {
   return { x: startCx, y: startCy, s: startScale }
 }
 
-function enterStood(code: SceneTemplateCode) {
+function enterStood(cellId: string) {
   if (store.isTransitioning) return
-  store.activePanelCode = code
+  store.activeCellId = cellId
   store.panelState = 'stood'
 }
 
-function enter2D(code: SceneTemplateCode) {
+function enter2D(cellId: string) {
   if (store.isTransitioning) return
-  const cardEl = cardRefs.get(code)?.getCardElement()
+  const cardEl = cellRefs.get(cellId)?.getCardElement()
   if (!cardEl || !stageShellRef.value) return
 
   store.isTransitioning = true
-  store.activePanelCode = code
+  store.activeCellId = cellId
   store.panelState = '2d'
 
   const startMetrics = computeFrameTransformFromCard(cardEl)
   stage2DTransform.value = `translate(${startMetrics.x.toFixed(2)}px, ${startMetrics.y.toFixed(2)}px) scale(${startMetrics.s.toFixed(4)})`
   stage2DOpen.value = true
-  hidden2DCardCode.value = code
+  hidden2DCellId.value = cellId
 
   const duration = 480
   const startTime = performance.now()
@@ -344,9 +456,9 @@ function enter2D(code: SceneTemplateCode) {
 }
 
 async function exit2DToIdle() {
-  if (store.isTransitioning || store.panelState !== '2d' || !store.activePanelCode) return
-  const closingCode = store.activePanelCode
-  const cardEl = cardRefs.get(closingCode)?.getCardElement()
+  if (store.isTransitioning || store.panelState !== '2d' || !store.activeCellId) return
+  const closingId = store.activeCellId
+  const cardEl = cellRefs.get(closingId)?.getCardElement()
   if (!cardEl || !stageShellRef.value) return
 
   store.isTransitioning = true
@@ -375,10 +487,10 @@ async function exit2DToIdle() {
       transitionRafId = requestAnimationFrame(step)
     } else {
       transitionRafId = null
-      hidden2DCardCode.value = null
+      hidden2DCellId.value = null
       stage2DOpen.value = false
       stage2DTransform.value = ''
-      store.activePanelCode = null
+      store.activeCellId = null
       store.isTransitioning = false
     }
   }
@@ -393,19 +505,19 @@ function resetToIdle() {
     return
   }
   if (store.panelState === 'stood') {
-    store.activePanelCode = null
+    store.activeCellId = null
     store.panelState = 'idle'
   }
 }
 
-function handleCardClick(code: SceneTemplateCode) {
+function handleCardClick(cellId: string) {
   if (suppressNextClick || store.isTransitioning) return
   markInteraction()
 
-  if (store.isFlat || (store.panelState === 'stood' && store.activePanelCode === code)) {
-    enter2D(code)
+  if (store.isFlat || (store.panelState === 'stood' && store.activeCellId === cellId)) {
+    enter2D(cellId)
   } else {
-    enterStood(code)
+    enterStood(cellId)
   }
 }
 
@@ -419,9 +531,12 @@ function handleViewportClick() {
 function handleViewportPointerDown(e: PointerEvent) {
   if (e.button !== 0 || store.panelState === '2d' || store.isTransitioning) return
   const target = e.target as HTMLElement | null
-  if (target?.closest('.board, .pop-stage, .model-box, .settings-wrapper, .pan-hud')) return
+  if (target?.closest('.board, .pop-stage, .model-box, .settings-wrapper, .pan-hud, .chapter-nav-bar')) {
+    return
+  }
 
   e.preventDefault()
+  cancelPanAnim()
   markInteraction()
   isDragging.value = true
   dragState.moved = false
@@ -516,9 +631,15 @@ function handleKeyDown(e: KeyboardEvent) {
     if (store.panelState !== '2d') handleResetPan()
     return
   }
+  // 数字键 1~4 快捷切换章节
+  if (['1', '2', '3', '4'].includes(e.key) && store.panelState !== '2d') {
+    panToNode(Number(e.key) - 1, true)
+    return
+  }
 
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd'].includes(k)) {
+    cancelPanAnim()
     pressedKeys.add(k)
   }
 }
@@ -529,8 +650,7 @@ function handleKeyUp(e: KeyboardEvent) {
 }
 
 function handleResetPan() {
-  store.resetPan()
-  markInteraction()
+  panToNode(0, true)
 }
 
 function handleParallaxToggle() {
@@ -553,7 +673,7 @@ function handleResetAll() {
   store.pillars.forEach((p) => {
     animatedPillarHeights[p.id] = p.defaultHeight
   })
-  markInteraction()
+  panToNode(0, true)
 }
 
 function animatePillarsEntrance() {
@@ -565,7 +685,7 @@ function animatePillarsEntrance() {
     let allDone = true
 
     store.pillars.forEach((p, idx) => {
-      const delay = idx * 100
+      const delay = idx * 45
       const target = p.defaultHeight
       const localT = Math.min(1, Math.max(0, (elapsed - delay) / duration))
       if (localT < 1) allDone = false
@@ -582,7 +702,7 @@ function animatePillarsEntrance() {
 
 function updateAmbientCamera(now: number) {
   if (store.panelState !== '2d' && !store.isTransitioning && pressedKeys.size > 0) {
-    const speed = 14 / Math.max(0.45, store.settings.userScale)
+    const speed = 16 / Math.max(0.45, store.settings.userScale)
     let dx = 0
     let dy = 0
     if (pressedKeys.has('ArrowLeft') || pressedKeys.has('a')) dx += speed
@@ -637,17 +757,40 @@ function renderLiveCanvases(now: number) {
   if (store.settings.foomAnim) {
     animElapsed += dt
     stepFoomParticles(foomParticles)
+    stepHeapObjects(heapObjects)
   }
 
   const t = animElapsed * 0.001
-  foomCanvasSet.forEach((canvas) => drawFoomFrame(canvas, t, foomParticles))
-  waveCanvasSet.forEach((canvas) => drawWaveFrame(canvas, t))
+  canvasRegistry.foom.forEach((canvas) => drawFoomFrame(canvas, t, foomParticles))
+  canvasRegistry.wave.forEach((canvas) => drawWaveFrame(canvas, t))
+  canvasRegistry.jvmHeap.forEach((canvas) => drawJvmHeapFrame(canvas, t, heapObjects))
+  canvasRegistry.chmBuckets.forEach((canvas) => drawChmBucketsFrame(canvas, t))
+  canvasRegistry.lruCache.forEach((canvas) => drawLruCacheFrame(canvas, t))
+  canvasRegistry.threadPool.forEach((canvas) => drawThreadPoolFrame(canvas, t))
+  canvasRegistry.virtualThread.forEach((canvas) => drawVirtualThreadFrame(canvas, t))
+  canvasRegistry.perfWave.forEach((canvas) => drawPerfTelemetryFrame(canvas, t))
 
   canvasRafId = requestAnimationFrame(renderLiveCanvases)
 }
 
+import { isEmbeddedInHost, saveSchemaToHost, setupHostBridge } from '@/utils/hostBridge'
+
+const embeddedInHost = isEmbeddedInHost()
+let disposeHostBridge: (() => void) | null = null
+
+function handleSaveToHost() {
+  saveSchemaToHost(store.sceneData)
+}
+
 onMounted(() => {
+  disposeHostBridge = setupHostBridge(({ schema }) => {
+    if (schema) {
+      store.setSceneData(schema)
+      nextTick(() => panToNode(0, false))
+    }
+  })
   updateBaseScale()
+  panToNode(0, false)
   window.addEventListener('resize', updateBaseScale)
   window.addEventListener('pointerdown', handleWindowPointerDown, true)
   window.addEventListener('pointerup', handleWindowPointerUp, true)
@@ -663,6 +806,8 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  disposeHostBridge?.()
+  disposeHostBridge = null
   window.removeEventListener('resize', updateBaseScale)
   window.removeEventListener('pointerdown', handleWindowPointerDown, true)
   window.removeEventListener('pointerup', handleWindowPointerUp, true)
@@ -674,6 +819,7 @@ onBeforeUnmount(() => {
 
   cancelAnimationFrame(cameraRafId)
   cancelAnimationFrame(canvasRafId)
+  cancelPanAnim()
   if (transitionRafId !== null) cancelAnimationFrame(transitionRafId)
   if (pillarTimerId !== null) clearTimeout(pillarTimerId)
 })
