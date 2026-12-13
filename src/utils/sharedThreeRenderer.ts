@@ -29,8 +29,10 @@ interface ActiveThreeEntry {
 
 const entries = new Map<string, ActiveThreeEntry>()
 let sharedRenderer: THREE.WebGLRenderer | null = null
-let rafId = 0
-let lastTick = 0
+let lastAnimTick = 0
+let lastLiveTiltX = 28
+let lastLiveTiltY = 0
+let lastLiveScale = 1
 
 /** 与 CSS .viewport-3d 的 perspective: 1450px 保持一致；单位比例按卡片宽度自适应（卡片宽 = 5.4 units） */
 const CSS_PERSPECTIVE_PX = 1450
@@ -86,13 +88,20 @@ function isNearViewport(el: HTMLElement): boolean {
   )
 }
 
-function renderOneEntry(entry: ActiveThreeEntry, dt: number) {
+function renderOneEntry(
+  entry: ActiveThreeEntry,
+  dt: number,
+  liveTiltX?: number,
+  liveTiltY?: number,
+  liveScale?: number,
+) {
   if (!entry.ctx2d) return
   const dpr = Math.min(window.devicePixelRatio || 1, 2)
   const cssW = Math.max(120, Math.round(entry.canvas.clientWidth || 480))
   const cssH = Math.max(80, Math.round(entry.canvas.clientHeight || 340))
   const canvasRect = entry.canvas.getBoundingClientRect()
-  const exactScale = entry.getScale ? entry.getScale() : canvasRect.width / cssW
+  const exactScale =
+    liveScale ?? (entry.getScale ? entry.getScale() : canvasRect.width / cssW)
   const scale = Math.max(0.15, exactScale || 1)
   const renderDpr = Math.min(2.5, dpr * Math.max(1, scale))
   const pxW = Math.round(cssW * renderDpr)
@@ -108,25 +117,23 @@ function renderOneEntry(entry: ActiveThreeEntry, dt: number) {
   renderer.setSize(pxW, pxH, false)
 
   // 严格以 XY 平面为 2D 画板平面（z = 0），+Z 轴为垂直画板向上长出的高度轴
-  // CSS scale(s) 仅缩放 XY 而不缩放 Z 深度，因此卡片局部坐标系下的等效透视距离恒为 CSS_PERSPECTIVE_PX (1450px)
+  // 同时同步实时倾角（含呼吸与鼠标视差 finalRx / finalRy），0 帧延迟跟随工作台节奏
   if (!entry.camera.userData?.customCamera) {
-    const tiltDeg = entry.getTiltX ? entry.getTiltX() : 28
-    const tiltRad = (tiltDeg * Math.PI) / 180
+    const tiltXDeg = liveTiltX ?? (entry.getTiltX ? entry.getTiltX() : 28)
+    const tiltYDeg = liveTiltY ?? 0
+    const tiltXRad = (tiltXDeg * Math.PI) / 180
+    const tiltYRad = (tiltYDeg * Math.PI) / 180
     const anchorRect = entry.anchorEl ? entry.anchorEl.getBoundingClientRect() : canvasRect
     const anchorCssW = entry.anchorEl?.clientWidth || cssW / 1.4
     const pxPerUnit = Math.max(40, anchorCssW / CARD_WIDTH_UNITS)
     const localPersp = CSS_PERSPECTIVE_PX
     const camDist = localPersp / pxPerUnit
 
-    // CSS XYZ 坐标轴的真实屏幕原点（虚线底座正中心）
     const originScreenX = anchorRect.left + anchorRect.width * 0.5
     const originScreenY = anchorRect.top + anchorRect.height * 0.5
-
-    // 原点在 canvas 内的精确比例位置
     const originRatioX = canvasRect.width > 0 ? (originScreenX - canvasRect.left) / canvasRect.width : 0.5
     const originRatioY = canvasRect.height > 0 ? (originScreenY - canvasRect.top) / canvasRect.height : 0.5
 
-    // 相对工作台视口正中心的局部像素偏移
     const localDx = (originScreenX - window.innerWidth / 2) / scale
     const localDy = (originScreenY - window.innerHeight / 2) / scale
     const vx = -localDx / pxPerUnit
@@ -136,16 +143,18 @@ function renderOneEntry(entry: ActiveThreeEntry, dt: number) {
     entry.camera.fov = (fovRad * 180) / Math.PI
     entry.camera.aspect = cssW / cssH
 
-    const cosT = Math.cos(tiltRad)
-    const sinT = Math.sin(tiltRad)
-    const camX = vx
-    const camY = vy * cosT - camDist * sinT
-    const camZ = vy * sinT + camDist * cosT
-    entry.camera.position.set(camX, camY, camZ)
-    entry.camera.up.set(0, cosT, sinT)
-    entry.camera.lookAt(camX, camY + sinT, camZ - cosT)
+    // 逆向应用 CSS rotateX(tiltX) rotateY(tiltY) 得到相机在画板 XY+Z 局部坐标系下的精确姿态
+    const invQ = new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(-tiltXRad, -tiltYRad, 0, 'YXZ'),
+    )
+    const camPos = new THREE.Vector3(vx, vy, camDist).applyQuaternion(invQ)
+    const camForward = new THREE.Vector3(0, 0, -1).applyQuaternion(invQ)
+    const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(invQ)
 
-    // 离轴投影补偿：将 Three.js 原点 (0,0,0) 精准钉在画布 (originRatioX, originRatioY) 处
+    entry.camera.position.copy(camPos)
+    entry.camera.up.copy(camUp)
+    entry.camera.lookAt(camPos.clone().add(camForward))
+
     const offsetX = (localDx - (originRatioX - 0.5) * cssW) * renderDpr
     const offsetY = (localDy - (originRatioY - 0.5) * cssH) * renderDpr
     entry.camera.setViewOffset(pxW, pxH, offsetX, offsetY, pxW, pxH)
@@ -171,41 +180,42 @@ function renderOneEntry(entry: ActiveThreeEntry, dt: number) {
   entry.ctx2d.drawImage(renderer.domElement, 0, 0, pxW, pxH)
 }
 
-function buildTransformSignature(entry: ActiveThreeEntry): string {
+function buildTransformSignature(
+  entry: ActiveThreeEntry,
+  liveTiltX: number,
+  liveTiltY: number,
+  liveScale: number,
+): string {
   const r = (entry.anchorEl || entry.canvas).getBoundingClientRect()
-  const tilt = entry.getTiltX ? entry.getTiltX() : 28
-  const sc = entry.getScale ? entry.getScale() : 1
   const ax = entry.getShowAxes?.() ? 1 : 0
-  return `${tilt.toFixed(2)}|${sc.toFixed(4)}|${ax}|${Math.round(r.left * 2)}|${Math.round(r.top * 2)}|${Math.round(r.width * 2)}|${Math.round(r.height * 2)}`
+  return `${liveTiltX.toFixed(3)}|${liveTiltY.toFixed(3)}|${liveScale.toFixed(4)}|${ax}|${Math.round(r.left * 2)}|${Math.round(r.top * 2)}|${Math.round(r.width * 2)}|${Math.round(r.height * 2)}`
 }
 
-function tick(now: number) {
-  if (entries.size === 0) {
-    rafId = 0
-    return
-  }
-  if (!lastTick) lastTick = now
-  const dtMs = now - lastTick
-  const need30Fps = dtMs >= 33
-  if (need30Fps) lastTick = now
-  const dtSec = need30Fps ? Math.min(0.1, dtMs / 1000) : 0
+/** 由工作台主循环 updateAmbientCamera 在同一帧同步驱动，实现鼠标视差/呼吸/倾角/缩放 0 帧延迟 */
+export function renderAllThreeCardsFrame(
+  now: number,
+  liveTiltX: number,
+  liveTiltY: number,
+  liveScale: number,
+) {
+  lastLiveTiltX = liveTiltX
+  lastLiveTiltY = liveTiltY
+  lastLiveScale = liveScale
+  if (entries.size === 0) return
+
+  if (!lastAnimTick) lastAnimTick = now
+  const dtMs = now - lastAnimTick
+  const needAnimTick = dtMs >= 33
+  if (needAnimTick) lastAnimTick = now
+  const dtSec = needAnimTick ? Math.min(0.1, dtMs / 1000) : 0
 
   for (const entry of entries.values()) {
     if (!isNearViewport(entry.canvas)) continue
-    const sig = buildTransformSignature(entry)
-    // 倾角、缩放、平移或坐标轴开关任一变化时，立刻 60fps 零延迟同帧重绘
-    if (sig !== entry.lastTransformSig || need30Fps) {
+    const sig = buildTransformSignature(entry, liveTiltX, liveTiltY, liveScale)
+    if (sig !== entry.lastTransformSig || needAnimTick) {
       entry.lastTransformSig = sig
-      renderOneEntry(entry, need30Fps ? dtSec : 0)
+      renderOneEntry(entry, needAnimTick ? dtSec : 0, liveTiltX, liveTiltY, liveScale)
     }
-  }
-  rafId = requestAnimationFrame(tick)
-}
-
-function ensureLoop() {
-  if (!rafId && entries.size > 0) {
-    lastTick = 0
-    rafId = requestAnimationFrame(tick)
   }
 }
 
@@ -291,8 +301,7 @@ export function registerThreeCard(reg: ThreeCardRegistration): () => void {
     elapsed: 0,
   }
   entries.set(reg.id, entry)
-  renderOneEntry(entry, 0)
-  ensureLoop()
+  renderOneEntry(entry, 0, lastLiveTiltX, lastLiveTiltY, lastLiveScale)
 
   return () => unregisterThreeCard(reg.id)
 }
@@ -302,8 +311,4 @@ export function unregisterThreeCard(id: string) {
   if (!prev) return
   disposeScene(prev.scene)
   entries.delete(id)
-  if (entries.size === 0 && rafId) {
-    cancelAnimationFrame(rafId)
-    rafId = 0
-  }
 }
