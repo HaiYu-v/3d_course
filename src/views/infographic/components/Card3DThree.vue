@@ -1,5 +1,5 @@
 <template>
-  <!-- Three.js 真 3D 卡片：虚线底座贴合 XY 平面，透明 Three.js 画布绕中心抵消压扁并与画板真实俯视角同步 -->
+  <!-- Three.js 真 3D 卡片：虚线底座贴合 XY 平面，透明 3D 画布沿底边铰链垂直立于画板之上（Z > 0，绝不穿模截断） -->
   <div
     class="pop-stage preserve-3d relative h-full w-full cursor-default"
     data-card-type="stand"
@@ -9,10 +9,10 @@
       class="model-box preserve-3d relative h-full w-full rounded-[18px] bg-[#f8fafc]/45"
       style="border: var(--bw-thin) dashed rgba(148, 163, 184, 0.55); transform: translateZ(2px)"
     >
-      <!-- 绕中心反向旋转以抵消画板压扁，同时适度向上留出立体出框空间而不遮挡标题 -->
+      <!-- 铰链固定在底边（50% 100%），整张画布 100% 位于画板 Z > 0 上方，避免下半截穿进白板被切掉 -->
       <div
-        class="pointer-events-none absolute -top-[14%] left-0 h-[114%] w-full"
-        style="transform-origin: 50% 56%; transform: translateZ(6px) rotateX(var(--stand-angle))"
+        class="pointer-events-none absolute bottom-0 left-0 h-[106%] w-full"
+        style="transform-origin: 50% 100%; transform: translateZ(4px) rotateX(var(--stand-angle))"
       >
         <canvas ref="canvasRef" class="h-full w-full" />
       </div>
