@@ -93,8 +93,8 @@
           <div
             v-for="(node, idx) in store.sceneData.timelineNodes"
             :key="`top-${node.id}`"
-            class="preserve-3d flex w-[1160px] shrink-0 justify-center"
-            :style="getNodeOffsetStyle(idx, node.gapGrids)"
+            class="preserve-3d flex shrink-0 justify-center"
+            :style="{ width: `${getTimelineNodeWidthPx(node)}px`, ...getNodeOffsetStyle(idx, node.gapGrids) }"
           >
             <BoardSection
               v-if="node.topBoard"
@@ -130,8 +130,8 @@
             <div
               v-for="(node, idx) in store.sceneData.timelineNodes"
               :key="`axis-${node.id}`"
-              class="flex w-[1160px] shrink-0 items-center justify-center"
-              :style="getNodeOffsetStyle(idx, node.gapGrids)"
+              class="flex shrink-0 items-center justify-center"
+              :style="{ width: `${getTimelineNodeWidthPx(node)}px`, ...getNodeOffsetStyle(idx, node.gapGrids) }"
             >
               <!-- 自定义时间轴节点槽位（HTML 或注册组件） -->
               <div v-if="node.axisSlot" class="inline-flex items-center justify-center">
@@ -161,8 +161,8 @@
           <div
             v-for="(node, idx) in store.sceneData.timelineNodes"
             :key="`bottom-${node.id}`"
-            class="preserve-3d flex w-[1160px] shrink-0 justify-center"
-            :style="getNodeOffsetStyle(idx, node.gapGrids)"
+            class="preserve-3d flex shrink-0 justify-center"
+            :style="{ width: `${getTimelineNodeWidthPx(node)}px`, ...getNodeOffsetStyle(idx, node.gapGrids) }"
           >
             <BoardSection
               v-if="node.bottomBoard"
@@ -226,7 +226,13 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { BOARD_WIDTH_PX, DEFAULT_NODE_GAP_GRIDS, GRID_CELL_PX, PAN_DEFAULT } from '@/constants/infographic'
+import {
+  BOARD_WIDTH_PX,
+  DEFAULT_NODE_GAP_GRIDS,
+  GRID_CELL_PX,
+  PAN_DEFAULT,
+  getTimelineNodeWidthPx
+} from '@/constants/infographic'
 import { scoreToPillarHeight, useInfographicStore } from '@/store/modules/infographic'
 import { renderAllThreeCardsFrame, seekAllThreeCardsFrame } from '@/utils/sharedThreeRenderer'
 import type { CanvasAnimationType } from '@/types/infographic'
@@ -274,8 +280,9 @@ function computeNodeCenterPanX(targetIndex: number): number {
     if (idx > 0) {
       totalWidth += Math.max(0, node.gapGrids ?? DEFAULT_NODE_GAP_GRIDS) * GRID_CELL_PX
     }
-    nodeCenters.push(totalWidth + BOARD_WIDTH_PX / 2)
-    totalWidth += BOARD_WIDTH_PX
+    const nodeW = getTimelineNodeWidthPx(node)
+    nodeCenters.push(totalWidth + nodeW / 2)
+    totalWidth += nodeW
   })
 
   const clampedIdx = Math.max(0, Math.min(nodes.length - 1, targetIndex))
@@ -430,7 +437,10 @@ function updateBaseScale() {
   const sw = stageShellRef.value?.clientWidth || window.innerWidth
   const sh = stageShellRef.value?.clientHeight || window.innerHeight
   const hasBothBoards = store.sceneData.timelineNodes.some((n) => n.topBoard && n.bottomBoard)
-  const scaleW = (sw * 0.8) / 1160
+  const firstNodeW = store.sceneData.timelineNodes[0]
+    ? getTimelineNodeWidthPx(store.sceneData.timelineNodes[0])
+    : BOARD_WIDTH_PX
+  const scaleW = (sw * 0.8) / Math.max(BOARD_WIDTH_PX, firstNodeW)
   const scaleH = (sh * 0.86) / (hasBothBoards ? 1320 : 980)
   store.setBaseScale(Math.min(scaleW, scaleH))
   cellRefs.forEach((c) => c.syncScale())

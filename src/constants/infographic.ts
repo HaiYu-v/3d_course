@@ -5,7 +5,35 @@ export const WORKBENCH_ROUTE_PREFIX = '/workbench'
 /** 背景网格单格尺寸（px），用于节点按格数计算间距 */
 export const GRID_CELL_PX = 46
 export const DEFAULT_NODE_GAP_GRIDS = 4
+export const BOARD_CELL_WIDTH_PX = 522
+export const BOARD_COL_GAP_PX = 44
+export const BOARD_PADDING_X_PX = 72
 export const BOARD_WIDTH_PX = 1160
+
+/** 计算单行实际列数（支持 1 / 2 / 3 / 4 ... 任意正整数列，不再强行限制为 2 列） */
+export function getRowColumns(row: { columns?: number; cells?: unknown[] }): number {
+  const explicit =
+    typeof row.columns === 'number' && Number.isFinite(row.columns) ? Math.floor(row.columns) : 0
+  if (explicit >= 1) return explicit
+  return Math.max(1, row.cells?.length || 1)
+}
+
+/** 按盒子内最大列数计算盒子宽度，保持单张 4:3 卡片统一尺寸 */
+export function getBoardWidthPx(board?: { rows?: Array<{ columns?: number; cells?: unknown[] }> }): number {
+  if (!board?.rows?.length) return 0
+  const maxCols = Math.max(1, ...board.rows.map((r) => getRowColumns(r)))
+  return maxCols * BOARD_CELL_WIDTH_PX + Math.max(0, maxCols - 1) * BOARD_COL_GAP_PX + BOARD_PADDING_X_PX
+}
+
+/** 计算时间轴章节槽位宽度（取上下盒子较宽者，保证轴点与上下盒子中心严格对齐） */
+export function getTimelineNodeWidthPx(node: {
+  topBoard?: { rows?: Array<{ columns?: number; cells?: unknown[] }> }
+  bottomBoard?: { rows?: Array<{ columns?: number; cells?: unknown[] }> }
+}): number {
+  const topW = getBoardWidthPx(node.topBoard)
+  const bottomW = getBoardWidthPx(node.bottomBoard)
+  return Math.max(topW, bottomW, BOARD_CELL_WIDTH_PX + BOARD_PADDING_X_PX)
+}
 
 export const PAN_DEFAULT = {
   x: 0,

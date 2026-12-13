@@ -1,17 +1,16 @@
 <template>
   <!-- 盒子组件：内部按 rows 动态渲染无痕 4:3 分格与行间箭头虚线 -->
   <section
-    class="board board-surface preserve-3d relative w-[1160px] shrink-0 cursor-default rounded-[26px] bg-board px-9 pb-[30px] pt-7"
+    class="board board-surface preserve-3d relative shrink-0 cursor-default rounded-[26px] bg-board px-9 pb-[30px] pt-7"
+    :style="{ width: `${boardWidthPx}px` }"
     :aria-label="board.ariaLabel"
   >
     <template v-for="row in board.rows" :key="row.id">
-      <!-- 单行格子容器：每行中间带垂直分割虚线，所有格子均为 4:3 -->
+      <!-- 单行格子容器：按 row.columns（支持 1/2/3/4... 任意列）动态渲染 4:3 分格 -->
       <div
         class="preserve-3d relative grid gap-11"
-        :class="[
-          row.showMiddleDivider ? 'top-section-divider' : '',
-          row.columns === 3 ? 'grid-cols-3' : 'grid-cols-2'
-        ]"
+        :class="row.showMiddleDivider && getRowColumns(row) === 2 ? 'top-section-divider' : ''"
+        :style="{ gridTemplateColumns: `repeat(${getRowColumns(row)}, minmax(0, 1fr))` }"
       >
         <BoardCell
           v-for="cell in row.cells"
@@ -39,6 +38,8 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
+import { getBoardWidthPx, getRowColumns } from '@/constants/infographic'
 import type {
   BoardNodeSchema,
   CanvasAnimationType,
@@ -48,7 +49,7 @@ import type {
 import BoardCell from './BoardCell.vue'
 import BoardRowDivider from './BoardRowDivider.vue'
 
-defineProps<{
+const props = defineProps<{
   board: BoardNodeSchema
   panelState: PanelInteractionState
   activeCellId: string | null
@@ -60,6 +61,8 @@ defineProps<{
   unregisterCanvas: (type: CanvasAnimationType, el: HTMLCanvasElement) => void
   onCellRef: (cellId: string, el: unknown) => void
 }>()
+
+const boardWidthPx = computed(() => getBoardWidthPx(props.board))
 
 defineEmits<{
   (e: 'card-click', cellId: string): void
