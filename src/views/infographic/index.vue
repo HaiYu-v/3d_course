@@ -198,6 +198,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { BOARD_WIDTH_PX, DEFAULT_NODE_GAP_GRIDS, GRID_CELL_PX, PAN_DEFAULT } from '@/constants/infographic'
 import { scoreToPillarHeight, useInfographicStore } from '@/store/modules/infographic'
+import { renderAllThreeCardsFrame } from '@/utils/sharedThreeRenderer'
 import type { CanvasAnimationType } from '@/types/infographic'
 import {
   createFoomParticles,
@@ -802,7 +803,13 @@ function updateAmbientCamera(now: number) {
 
   if (nextTransform !== worldPlaneTransform.value) {
     worldPlaneTransform.value = nextTransform
+    if (worldPlaneRef.value) {
+      worldPlaneRef.value.style.transform = nextTransform
+    }
   }
+
+  // 同帧同步驱动所有 Three.js 3D 卡（紧跟 DOM transform 写入后，实现 0 帧延迟）
+  renderAllThreeCardsFrame(now, finalRx, finalRy, finalScale)
 
   cameraRafId = requestAnimationFrame(updateAmbientCamera)
 }
