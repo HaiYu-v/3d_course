@@ -79,34 +79,7 @@
         </div>
       </div>
 
-      <!-- 分组 2：3D 柱状图数值 -->
-      <div class="mb-3">
-        <div class="mb-2 text-[10px] font-extrabold uppercase tracking-[0.04em] text-ink-muted">
-          3D 柱状图数值 (10-100)
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-          <div
-            v-for="pillar in store.pillars"
-            :key="pillar.id"
-            class="flex flex-col gap-1 rounded-[9px] border border-[#e4e4e7] bg-[#fafafa] px-2 py-1.5"
-          >
-            <span class="text-[10px] font-bold text-ink-muted">{{ formatPillarTitle(pillar.code) }}</span>
-            <!-- Ant Design 数字输入框 -->
-            <a-input-number
-              :value="pillar.score"
-              :min="10"
-              :max="100"
-              :controls="false"
-              size="small"
-              class="w-full border-none bg-transparent p-0 font-mono text-[13.5px] font-extrabold shadow-none"
-              :class="pillar.theme === 'emerald' ? 'text-emeraldBrand' : 'text-ink-dark'"
-              @change="(val: number | string | null) => onPillarScoreChange(pillar.id, val)"
-            />
-          </div>
-        </div>
-      </div>
-
-      <!-- 分组 3：视觉与动效开关 -->
+      <!-- 分组 2：视觉与动效开关 -->
       <div class="mb-3">
         <div class="mb-2 text-[10px] font-extrabold uppercase tracking-[0.04em] text-ink-muted">
           视觉与动效
@@ -174,28 +147,6 @@ const store = useInfographicStore()
 
 const scalePercent = computed(() => Math.round(store.settings.userScale * 100))
 
-function formatPillarTitle(code: string): string {
-  const map: Record<string, string> = {
-    JIT_INTERP: 'JIT 解释执行',
-    JIT_C2: 'JIT C2 优化',
-    GC_G1: 'G1 吞吐量',
-    GC_ZGC: 'ZGC 低延迟',
-    LIST_LINKED: 'LinkedList',
-    LIST_ARRAY: 'ArrayList',
-    MAP_HASHTABLE: 'Hashtable',
-    MAP_CHM: 'CHM 1.8',
-    LOCK_MUTEX: '重量级锁',
-    LOCK_CAS: '无锁 CAS',
-    QUEUE_BQ: '阻塞队列',
-    QUEUE_DISRUPTOR: 'Disruptor',
-    THREAD_OS: '平台线程',
-    THREAD_VIRTUAL: '虚拟线程',
-    IO_BIO: '传统阻塞 IO',
-    IO_LOOM_ZGC: 'Loom + ZGC'
-  }
-  return map[code] ?? code
-}
-
 function onTiltChange(val: number | [number, number]) {
   if (typeof val === 'number') {
     store.setTiltX(val)
@@ -208,12 +159,5 @@ function onScaleChange(val: number | [number, number]) {
     store.setUserScale(val / 100)
     emit('interaction')
   }
-}
-
-function onPillarScoreChange(id: string, val: number | string | null) {
-  if (val === null || val === '') return
-  const num = Number(val)
-  if (Number.isNaN(num)) return
-  emit('pillar-score-change', id, num)
 }
 </script>
