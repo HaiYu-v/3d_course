@@ -144,8 +144,9 @@ function renderOneEntry(
     entry.camera.aspect = cssW / cssH
 
     // 逆向应用 CSS rotateX(tiltX) rotateY(tiltY) 得到相机在画板 XY+Z 局部坐标系下的精确姿态
+    // 右手系中 +tiltXRad 将相机置于 -Y/+Z 处，使沿 +Z 生长的 3D 物体朝画面上方立体伸出
     const invQ = new THREE.Quaternion().setFromEuler(
-      new THREE.Euler(-tiltXRad, -tiltYRad, 0, 'YXZ'),
+      new THREE.Euler(tiltXRad, -tiltYRad, 0, 'YXZ'),
     )
     const camPos = new THREE.Vector3(vx, vy, camDist).applyQuaternion(invQ)
     const camForward = new THREE.Vector3(0, 0, -1).applyQuaternion(invQ)
