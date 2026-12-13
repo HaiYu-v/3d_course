@@ -14,8 +14,6 @@ interface ActiveThreeEntry {
   ctx2d: CanvasRenderingContext2D | null
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
-  baseCamPos: THREE.Vector3
-  baseCamLookAt: THREE.Vector3
   updateFn: ((t: number, dt: number) => void) | null
   getTiltX?: () => number
   elapsed: number
@@ -25,6 +23,11 @@ const entries = new Map<string, ActiveThreeEntry>()
 let sharedRenderer: THREE.WebGLRenderer | null = null
 let rafId = 0
 let lastTick = 0
+
+/** 与 CSS .viewport-3d 的 perspective: 1450px 保持一致（1 Three.js unit = 100 CSS px） */
+const CSS_PERSPECTIVE_PX = 1450
+const PX_PER_UNIT = 100
+const CAM_DIST_UNITS = CSS_PERSPECTIVE_PX / PX_PER_UNIT // 14.5 units
 
 function getRenderer(): THREE.WebGLRenderer {
   if (!sharedRenderer) {
@@ -80,7 +83,7 @@ function renderOneEntry(entry: ActiveThreeEntry, dt: number) {
   if (!entry.ctx2d) return
   const dpr = Math.min(window.devicePixelRatio || 1, 2)
   const cssW = Math.max(120, Math.round(entry.canvas.clientWidth || 480))
-  const cssH = Math.max(80, Math.round(entry.canvas.clientHeight || 270))
+  const cssH = Math.max(80, Math.round(entry.canvas.clientHeight || 340))
   const pxW = Math.round(cssW * dpr)
   const pxH = Math.round(cssH * dpr)
 
@@ -93,31 +96,30 @@ function renderOneEntry(entry: ActiveThreeEntry, dt: number) {
   renderer.setPixelRatio(1)
   renderer.setSize(pxW, pxH, false)
 
-  entry.camera.aspect = cssW / cssH
-  entry.camera.updateProjectionMatrix()
-
-  // 相机真实俯视角精确等于 90° - tiltX，并通过离轴投影 setViewOffset 将 Three.js 地面原点 (0,0,0) 像素级对齐到 CSS 虚线框中心
-  if (!entry.camera.userData?.customCamera && entry.getTiltX) {
-    const tiltDeg = entry.getTiltX()
+  // 严格以 XY 平面为 2D 画板平面（z = 0），+Z 轴为垂直画板向上长出的高度轴
+  // 相机焦距与 CSS perspective(1450px) 数学全等，随画板倾角 tiltX 精确绕 X 轴俯仰
+  if (!entry.camera.userData?.customCamera) {
+    const tiltDeg = entry.getTiltX ? entry.getTiltX() : 28
     const tiltRad = (tiltDeg * Math.PI) / 180
-    const radius = entry.baseCamPos.length() || 7.0
-    const azim = Math.atan2(entry.baseCamPos.x, entry.baseCamPos.z)
-    const elevDeg = Math.max(20, Math.min(89.8, 90 - tiltDeg))
-    const elev = (elevDeg * Math.PI) / 180
-    const horiz = Math.cos(elev) * radius
+    const fovRad = 2 * Math.atan(cssH / (2 * CSS_PERSPECTIVE_PX))
+    entry.camera.fov = (fovRad * 180) / Math.PI
+    entry.camera.aspect = cssW / cssH
     entry.camera.position.set(
-      Math.sin(azim) * horiz,
-      Math.sin(elev) * radius,
-      Math.cos(azim) * horiz,
+      0,
+      -CAM_DIST_UNITS * Math.sin(tiltRad),
+      CAM_DIST_UNITS * Math.cos(tiltRad),
     )
+    entry.camera.up.set(0, Math.cos(tiltRad), Math.sin(tiltRad))
     entry.camera.lookAt(0, 0, 0)
 
-    // 画布高度是虚线框的 1.25 倍，虚线框中心距底边为 0.5 * cos(tiltX) / 1.25
+    // 画布高度为虚线底座的 1.25 倍，将 XY 原点 (0,0,0) 精确对齐到虚线底座投影中心
     const targetBottomRatio = (0.5 * Math.cos(tiltRad)) / 1.25
     const offsetY = -(0.5 - targetBottomRatio) * pxH
     entry.camera.setViewOffset(pxW, pxH, 0, offsetY, pxW, pxH)
   } else {
+    entry.camera.aspect = cssW / cssH
     entry.camera.clearViewOffset()
+    entry.camera.updateProjectionMatrix()
   }
 
   entry.elapsed += dt
@@ -164,16 +166,18 @@ export function registerThreeCard(reg: ThreeCardRegistration): () => void {
   unregisterThreeCard(reg.id)
 
   const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.1, 100)
-  camera.position.set(0, 6.6, 3.5)
+  const camera = new THREE.PerspectiveCamera(16, 16 / 9, 0.1, 100)
+  camera.position.set(0, -CAM_DIST_UNITS * Math.sin(0.49), CAM_DIST_UNITS * Math.cos(0.49))
+  camera.up.set(0, Math.cos(0.49), Math.sin(0.49))
   camera.lookAt(0, 0, 0)
 
-  // 预置三点摄影棚灯光，让 AI 无需重复配置基础照明
-  const hemi = new THREE.HemisphereLight(0xf8fafc, 0x334155, 0.9)
+  // 适配 XY 平面 + Z 轴朝上的三点摄影棚灯光
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x334155, 0.85)
+  hemi.position.set(0, 0, 10)
   const keyLight = new THREE.DirectionalLight(0xffffff, 1.35)
-  keyLight.position.set(5, 8, 6)
+  keyLight.position.set(5, -4, 10)
   const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.55)
-  fillLight.position.set(-6, 4, -4)
+  fillLight.position.set(-6, 5, 6)
   scene.add(hemi, keyLight, fillLight)
 
   let updateFn: ((t: number, dt: number) => void) | null = null
@@ -193,7 +197,7 @@ export function registerThreeCard(reg: ThreeCardRegistration): () => void {
       scene,
       camera,
       reg.canvas.clientWidth || 480,
-      reg.canvas.clientHeight || 270,
+      reg.canvas.clientHeight || 340,
     )
     if (typeof ret === 'function') {
       updateFn = ret as (t: number, dt: number) => void
@@ -203,16 +207,12 @@ export function registerThreeCard(reg: ThreeCardRegistration): () => void {
     reg.onError?.(err instanceof Error ? err.message : String(err))
   }
 
-  const baseCamPos = camera.position.clone()
-  const baseCamLookAt = new THREE.Vector3(0, 0, 0)
   const entry: ActiveThreeEntry = {
     id: reg.id,
     canvas: reg.canvas,
     ctx2d: reg.canvas.getContext('2d'),
     scene,
     camera,
-    baseCamPos,
-    baseCamLookAt,
     updateFn,
     getTiltX: reg.getTiltX,
     elapsed: 0,
