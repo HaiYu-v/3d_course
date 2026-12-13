@@ -606,7 +606,7 @@ function handleViewportWheel(e: WheelEvent) {
   if (!wantsZoom) {
     // 普通滚轮上下调整画板倾角（0° ~ 50°）
     if (Math.abs(e.deltaY) < 1) return
-    const step = Math.sign(e.deltaY) * Math.max(1, Math.min(5, Math.round(Math.abs(e.deltaY) / 35)))
+    const step = Math.sign(e.deltaY) * Math.max(3, Math.min(12, Math.round(Math.abs(e.deltaY) / 14)))
     store.setTiltX(store.settings.tiltX + step)
     return
   }
