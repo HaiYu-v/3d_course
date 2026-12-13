@@ -25,7 +25,7 @@
 
     <!-- 展开的设置表单卡片 -->
     <div
-      class="w-[288px] max-h-[calc(min(100vh,56.25vw)-76px)] origin-top-right overflow-y-auto rounded-2xl border-[1.5px] border-ink-dark/15 bg-white/95 p-4 shadow-[0_20px_48px_rgba(0,0,0,0.14)] backdrop-blur-lg transition-all duration-200"
+      class="w-[288px] max-h-[calc(100vh-76px)] origin-top-right overflow-y-auto rounded-2xl border-[1.5px] border-ink-dark/15 bg-white/95 p-4 shadow-[0_20px_48px_rgba(0,0,0,0.14)] backdrop-blur-lg transition-all duration-200"
       :class="
         store.settingsOpen
           ? 'pointer-events-auto translate-y-0 scale-100 opacity-100'
@@ -49,6 +49,30 @@
       <div class="mb-3">
         <div class="mb-2 text-[10px] font-extrabold uppercase tracking-[0.04em] text-ink-muted">
           3D 视角与交互
+        </div>
+
+        <!-- 画布比例切换 -->
+        <div class="mb-2.5">
+          <div class="mb-1.5 flex items-center justify-between text-[11.5px] font-semibold">
+            <span>画布比例</span>
+            <span class="font-mono text-[11px] font-bold text-emeraldBrand">{{ store.settings.aspectRatio }}</span>
+          </div>
+          <div class="grid grid-cols-4 gap-1.5">
+            <button
+              v-for="ratio in ASPECT_RATIOS"
+              :key="ratio"
+              type="button"
+              class="flex h-7 items-center justify-center rounded-lg text-[11px] font-bold transition"
+              :class="
+                store.settings.aspectRatio === ratio
+                  ? 'bg-ink-dark text-white shadow-sm'
+                  : 'bg-[#f4f4f5] text-ink-muted hover:bg-[#e4e4e7] hover:text-ink-dark'
+              "
+              @click="onAspectRatioChange(ratio)"
+            >
+              {{ ratio }}
+            </button>
+          </div>
         </div>
 
         <!-- 画板倾角滑块 -->
@@ -122,6 +146,9 @@
 import { computed } from 'vue'
 import { SettingOutlined } from '@ant-design/icons-vue'
 import { useInfographicStore } from '@/store/modules/infographic'
+import type { StageAspectRatio } from '@/types/infographic'
+
+const ASPECT_RATIOS: StageAspectRatio[] = ['16:9', '4:3', '3:4', '9:16']
 
 defineProps<{
   hidden: boolean
@@ -137,6 +164,11 @@ const emit = defineEmits<{
 const store = useInfographicStore()
 
 const scalePercent = computed(() => Math.round(store.settings.userScale * 100))
+
+function onAspectRatioChange(ratio: StageAspectRatio) {
+  store.settings.aspectRatio = ratio
+  emit('interaction')
+}
 
 function onTiltChange(val: number | [number, number]) {
   if (typeof val === 'number') {

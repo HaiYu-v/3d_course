@@ -1,11 +1,11 @@
-import type {
-  ExpandablePanelItem,
-  GitCommitItem,
-  ModelBoxConfig,
-  PillarItem
-} from '@/types/infographic'
+import type { GitCommitItem, PillarItem, StageAspectRatio } from '@/types/infographic'
 
 export const WORKBENCH_ROUTE_PREFIX = '/workbench'
+
+/** 背景网格单格尺寸（px），用于节点按格数计算间距 */
+export const GRID_CELL_PX = 46
+export const DEFAULT_NODE_GAP_GRIDS = 4
+export const BOARD_WIDTH_PX = 1160
 
 export const PAN_DEFAULT = {
   x: 0,
@@ -13,13 +13,14 @@ export const PAN_DEFAULT = {
 } as const
 
 export const PAN_LIMITS = {
-  minX: -2200,
-  maxX: 2200,
-  minY: -1800,
-  maxY: 1600
+  minX: -7200,
+  maxX: 7200,
+  minY: -2800,
+  maxY: 2800
 } as const
 
 export const DEFAULT_SETTINGS = {
+  aspectRatio: '16:9' as StageAspectRatio,
   tiltX: 28,
   tiltY: 0,
   baseScale: 1,
@@ -30,100 +31,158 @@ export const DEFAULT_SETTINGS = {
   foomAnim: true
 } as const
 
+/** 4 个章节 × 2 张 3D 卡片 × 2 根立体柱体 = 16 根 Java 性能对比柱 */
 export const INITIAL_PILLARS: PillarItem[] = [
+  // 第 1 章：JVM 执行引擎与 GC
   {
     id: '1000010000000001',
-    code: 'OPENAI_CODE',
-    label: '代码',
-    score: 96,
-    defaultScore: 96,
-    defaultHeight: 128,
+    code: 'JIT_INTERP',
+    label: '解释执行',
+    score: 28,
+    defaultScore: 28,
+    defaultHeight: 50,
     theme: 'dark'
   },
   {
     id: '1000010000000002',
-    code: 'OPENAI_AESTHETIC',
-    label: '审美',
-    score: 62,
-    defaultScore: 62,
-    defaultHeight: 76,
+    code: 'JIT_C2',
+    label: 'C2优化',
+    score: 96,
+    defaultScore: 96,
+    defaultHeight: 128,
     theme: 'emerald'
   },
   {
     id: '1000010000000003',
-    code: 'CLAUDE_CODE',
-    label: '代码',
-    score: 84,
-    defaultScore: 84,
-    defaultHeight: 108,
+    code: 'GC_G1',
+    label: 'G1吞吐',
+    score: 91,
+    defaultScore: 91,
+    defaultHeight: 118,
     theme: 'dark'
   },
   {
     id: '1000010000000004',
-    code: 'CLAUDE_AESTHETIC',
-    label: '审美',
+    code: 'GC_ZGC',
+    label: 'ZGC延迟',
     score: 95,
     defaultScore: 95,
-    defaultHeight: 132,
+    defaultHeight: 130,
     theme: 'emerald'
-  }
-]
+  },
 
-export const MODEL_BOXES: ModelBoxConfig[] = [
+  // 第 2 章：集合框架与并发容器
   {
-    id: '2000010000000001',
-    code: 'MODEL_OPENAI',
-    panelKey: 'm0',
-    name: 'OpenAI 能力对比',
-    brand: 'openai',
-    pillarIds: ['1000010000000001', '1000010000000002']
+    id: '1000010000000005',
+    code: 'LIST_LINKED',
+    label: 'Linked',
+    score: 32,
+    defaultScore: 32,
+    defaultHeight: 54,
+    theme: 'dark'
   },
   {
-    id: '2000010000000002',
-    code: 'MODEL_CLAUDE',
-    panelKey: 'm1',
-    name: 'Claude 能力对比',
-    brand: 'claude',
-    pillarIds: ['1000010000000003', '1000010000000004']
-  }
-]
+    id: '1000010000000006',
+    code: 'LIST_ARRAY',
+    label: 'ArrayList',
+    score: 98,
+    defaultScore: 98,
+    defaultHeight: 134,
+    theme: 'emerald'
+  },
+  {
+    id: '1000010000000007',
+    code: 'MAP_HASHTABLE',
+    label: 'Hashtable',
+    score: 36,
+    defaultScore: 36,
+    defaultHeight: 58,
+    theme: 'dark'
+  },
+  {
+    id: '1000010000000008',
+    code: 'MAP_CHM',
+    label: 'CHM 1.8',
+    score: 96,
+    defaultScore: 96,
+    defaultHeight: 130,
+    theme: 'emerald'
+  },
 
-export const EXPANDABLE_PANELS: ExpandablePanelItem[] = [
+  // 第 3 章：JMM 内存模型与并发锁
   {
-    id: '3000010000000001',
-    code: '0',
-    title: '01 · 能不能「实现」',
-    conclusion: '代码能力 = 实现能力',
-    accent: 'dark',
-    darkFrame: false,
-    boardCode: 'BOX_01'
+    id: '1000010000000009',
+    code: 'LOCK_MUTEX',
+    label: '重量锁',
+    score: 54,
+    defaultScore: 54,
+    defaultHeight: 74,
+    theme: 'dark'
   },
   {
-    id: '3000010000000002',
-    code: '1',
-    title: '02 · 能不能主动「理解」',
-    conclusion: '审美能力 = 理解能力',
-    accent: 'emerald',
-    darkFrame: true,
-    boardCode: 'BOX_01'
+    id: '1000010000000010',
+    code: 'LOCK_CAS',
+    label: '无锁CAS',
+    score: 94,
+    defaultScore: 94,
+    defaultHeight: 126,
+    theme: 'emerald'
   },
   {
-    id: '3000010000000003',
-    code: '2',
-    title: '03 · 像素级复刻对照',
-    conclusion: '精确约束 → 确定性交付',
-    accent: 'dark',
-    darkFrame: false,
-    boardCode: 'BOX_02'
+    id: '1000010000000011',
+    code: 'QUEUE_BQ',
+    label: '阻塞队列',
+    score: 82,
+    defaultScore: 82,
+    defaultHeight: 108,
+    theme: 'dark'
   },
   {
-    id: '3000010000000004',
-    code: '3',
-    title: '04 · Opus 审美动效实录',
-    conclusion: '意图理解 → 自发视觉表达',
-    accent: 'emerald',
-    darkFrame: true,
-    boardCode: 'BOX_02'
+    id: '1000010000000012',
+    code: 'QUEUE_DISRUPTOR',
+    label: 'Disruptor',
+    score: 97,
+    defaultScore: 97,
+    defaultHeight: 134,
+    theme: 'emerald'
+  },
+
+  // 第 4 章：JDK 21 虚拟线程与 Spring 架构
+  {
+    id: '1000010000000013',
+    code: 'THREAD_OS',
+    label: '平台线程',
+    score: 38,
+    defaultScore: 38,
+    defaultHeight: 62,
+    theme: 'dark'
+  },
+  {
+    id: '1000010000000014',
+    code: 'THREAD_VIRTUAL',
+    label: '虚拟线程',
+    score: 98,
+    defaultScore: 98,
+    defaultHeight: 136,
+    theme: 'emerald'
+  },
+  {
+    id: '1000010000000015',
+    code: 'IO_BIO',
+    label: '阻塞IO',
+    score: 48,
+    defaultScore: 48,
+    defaultHeight: 68,
+    theme: 'dark'
+  },
+  {
+    id: '1000010000000016',
+    code: 'IO_LOOM_ZGC',
+    label: 'Loom+ZGC',
+    score: 97,
+    defaultScore: 97,
+    defaultHeight: 134,
+    theme: 'emerald'
   }
 ]
 

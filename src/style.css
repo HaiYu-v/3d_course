@@ -55,9 +55,9 @@ body,
    3D 透视舞台与动态 CSS 变量交互（仅保留 Tailwind 无法直接表达的 3D 规则）
    ========================================================================== */
 .stage-shell {
-  width: min(100vw, calc(100vh * 16 / 9));
-  height: min(100vh, calc(100vw * 9 / 16));
-  aspect-ratio: 16 / 9;
+  width: min(100vw, calc(100vh * var(--stage-ar-w, 16) / var(--stage-ar-h, 9)));
+  height: min(100vh, calc(100vw * var(--stage-ar-h, 9) / var(--stage-ar-w, 16)));
+  aspect-ratio: var(--stage-ar-w, 16) / var(--stage-ar-h, 9);
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
 }
 

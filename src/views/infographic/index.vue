@@ -271,7 +271,11 @@ const stageCssVars = computed(() => {
   const bwCard = Math.max(1.5, 1.3 / effScale)
   const bwThin = Math.max(1.5, 1.25 / effScale)
 
+  const [arW, arH] = (store.settings.aspectRatio || '16:9').split(':').map(Number)
+
   return {
+    '--stage-ar-w': String(arW || 16),
+    '--stage-ar-h': String(arH || 9),
     '--stand-angle': store.standAngleCss,
     '--hover-angle': store.hoverAngleCss,
     '--hover-lift': store.hoverLiftCss,
@@ -843,6 +847,15 @@ function scheduleAutoSaveToHost() {
     saveSchemaToHost(store.sceneData, true)
   }, 400)
 }
+
+watch(
+  () => store.settings.aspectRatio,
+  () => {
+    nextTick(() => {
+      updateBaseScale()
+    })
+  },
+)
 
 watch(
   () => store.sceneData,
