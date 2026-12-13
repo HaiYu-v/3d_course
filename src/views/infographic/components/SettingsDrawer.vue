@@ -33,9 +33,16 @@
       "
     >
       <!-- 表单头部 -->
-      <div class="mb-3 flex items-center justify-between border-b border-dashed border-[#e4e4e7] pb-2.5">
+      <div class="mb-3 flex items-center justify-between pb-1">
         <span class="text-[13px] font-extrabold text-ink-dark">场景与数据设置</span>
-        <a-tag color="success" class="m-0 rounded-full border-0 font-mono text-[10px] font-bold">4 CHAPTERS</a-tag>
+        <a-button
+          size="small"
+          type="text"
+          class="h-6 rounded-full px-2 text-[11px] font-bold text-ink-muted hover:bg-black/5 hover:text-ink-dark"
+          @click="$emit('reset-all')"
+        >
+          重置默认
+        </a-button>
       </div>
 
       <!-- 分组 1：3D 视角与交互 -->
@@ -103,24 +110,8 @@
         </div>
       </div>
 
-      <!-- 底部操作按钮组 -->
-      <div class="flex gap-2 border-t border-dashed border-[#e4e4e7] pt-2.5">
-        <a-button block size="small" class="h-8 rounded-[9px] text-[11.5px] font-bold" @click="$emit('reset-all')">
-          重置默认
-        </a-button>
-        <a-button
-          type="primary"
-          block
-          size="small"
-          class="h-8 rounded-[9px] border-ink-dark bg-ink-dark text-[11.5px] font-bold text-white hover:bg-emeraldBrand"
-          @click="store.settingsOpen = false"
-        >
-          完成
-        </a-button>
-      </div>
-
       <!-- 快捷键说明小字 -->
-      <p class="mb-0 mt-2.5 text-center text-[10px] leading-relaxed text-ink-muted/80">
+      <p class="mb-0 mt-1 text-center text-[10px] leading-relaxed text-ink-muted/80">
         拖拽画布 / 方向键 移动 · Ctrl 或 左键+滚轮 缩放 · R 归位 · ESC 退出 2D
       </p>
     </div>
