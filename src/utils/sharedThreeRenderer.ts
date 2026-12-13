@@ -124,7 +124,7 @@ function renderOneEntry(
     const tiltXRad = (tiltXDeg * Math.PI) / 180
     const tiltYRad = (tiltYDeg * Math.PI) / 180
     const anchorRect = entry.anchorEl ? entry.anchorEl.getBoundingClientRect() : canvasRect
-    const anchorCssW = entry.anchorEl?.clientWidth || cssW / 1.9
+    const anchorCssW = entry.anchorEl?.clientWidth || cssW / 2
     const pxPerUnit = Math.max(40, anchorCssW / CARD_WIDTH_UNITS)
     const localPersp = CSS_PERSPECTIVE_PX
     const camDist = localPersp / pxPerUnit
