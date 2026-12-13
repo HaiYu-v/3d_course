@@ -611,6 +611,7 @@ function handleViewportWheel(e: WheelEvent) {
     return
   }
 
+  cancelPanAnim()
   const oldScale = store.settings.userScale
   const factor = Math.exp(-e.deltaY * 0.0018)
   store.setUserScale(oldScale * factor)
@@ -625,6 +626,13 @@ function handleViewportWheel(e: WheelEvent) {
     const nextPanX = mx - (mx - store.pan.x) * ratio
     const nextPanY = my - (my - store.pan.y) * ratio
     store.setPan(nextPanX, nextPanY)
+    // 同步拖拽基准点，避免「左键+滚轮缩放」时手稍微晃动导致画面闪回缩放前位置
+    if (isDragging.value) {
+      dragState.startClientX = e.clientX
+      dragState.startClientY = e.clientY
+      dragState.startPanX = store.pan.x
+      dragState.startPanY = store.pan.y
+    }
   }
 
   if (isLeftButtonDown || (e.buttons & 1) === 1) {
